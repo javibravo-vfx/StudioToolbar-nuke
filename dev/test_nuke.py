@@ -502,6 +502,55 @@ for pth in (J("VFX-SHR/100/SHR_100_0020/Comp/1_projects/SHR_100_0020_comp_v007.n
             J("VFX-MOR/020/MOR_020_0030/Comp/1_projects/MOR_020_0030_comp_v002.nk")):
     open(pth, "w").close(); T.add_recent(pth)
 
+# UPDATES + ABOUT
+import stm_update as U, zipfile as _zf, io as _io, time as _time
+rel = json.dumps({"tag_name": "v9.1.0", "html_url": "https://github.com/x/releases/tag/v9.1.0",
+                  "assets": [{"name": "StudioToolbar-nuke-9.1.0.zip", "browser_download_url": "https://x/zip"}]}).encode()
+info = U.latest(fetch=lambda url: rel)
+check(info == {"version": "9.1.0", "url": "https://x/zip", "page": "https://github.com/x/releases/tag/v9.1.0"}, "latest release read from GitHub's JSON")
+check(U.newer("0.7.1", "0.7.0") and U.newer("0.10.0", "0.9.9") and not U.newer("0.7.0", "0.7.0"), "version compare")
+check(U.latest(fetch=lambda url: (_ for _ in ()).throw(OSError("offline"))) is None, "offline → no update, no error")
+def mkzip(files):
+    b = _io.BytesIO()
+    with _zf.ZipFile(b, "w") as z:
+        for n, d in files.items(): z.writestr(n, d)
+    return b.getvalue()
+inst = tempfile.mkdtemp(); open(os.path.join(inst, "menu.py"), "w").write("old"); open(os.path.join(inst, "local.txt"), "w").write("mine")
+n = U.install("https://x/zip", inst, fetch=lambda u: mkzip({"StudioToolbar-nuke/menu.py": "new", "StudioToolbar-nuke/python/a.py": "A"}))
+check(n == 2 and open(os.path.join(inst, "menu.py")).read() == "new" and open(os.path.join(inst, "python", "a.py")).read() == "A"
+      and open(os.path.join(inst, "local.txt")).read() == "mine", "install: files replaced, nothing else touched")
+for bad, why in (({"x/../../evil.py": "x", "x/menu.py": ""}, "'..' in the zip refused"), ({"x/readme.txt": ""}, "a zip without menu.py refused")):
+    try: U.install("u", inst, fetch=lambda u, b=bad: mkzip(b)); ok_ = False
+    except ValueError: ok_ = True
+    check(ok_, why)
+T._TOOLBAR["bar"] = types.SimpleNamespace(findChild=lambda cls: w)
+U_latest = U.latest; U.latest = lambda *a, **k: info
+T.check_updates(force=True)
+for _ in range(50):
+    app.processEvents(); _time.sleep(0.02)
+    if T._UPDATE["info"]: break
+app.processEvents()
+check(T._UPDATE["info"] and w._status_log[0][1] == "Update 9.1.0 available", "found in the background → status 'Update 9.1.0 available'")
+check(w._status_menu().actions()[0].text() == "Update to 9.1.0…", "status history offers 'Update to 9.1.0…'")
+GOT = {}
+U_install = U.install; U.install = lambda url, root, fetch=None: GOT.setdefault("args", (url, root)) and 3
+QtWidgets.QMessageBox.exec = lambda self: QtWidgets.QMessageBox.Yes
+QtWidgets.QMessageBox.information = lambda *a, **k: 0
+check(T.update_now(w) and GOT["args"] == ("https://x/zip", T.PLUGIN_ROOT) and not T._UPDATE["info"]
+      and "restart Nuke" in w._status_log[0][1], "Update → installs into the toolbar's folder, asks to restart")
+dlg = T.AboutDialog(None)
+txt = " ".join(l.text() for l in dlg.findChildren(QtWidgets.QLabel))
+check(f"Version {T.VERSION}" in txt and "github.com/javibravo-vfx/StudioToolbar-nuke" in txt and "Javi Bravo" in txt, "About: name, version, repo, author")
+U.latest = lambda *a, **k: {"version": T.VERSION, "url": "u", "page": "p"}; dlg._check()
+check(dlg.result.text() == "You have the latest version." and not dlg.upd.isVisible(), "About ▸ Check for updates: up to date")
+U.latest = lambda *a, **k: info; dlg.show(); dlg._check(); app.processEvents()
+check(dlg.result.text() == "Version 9.1.0 is available." and dlg.upd.isVisible(), "About ▸ Check for updates: newer version + Update button")
+dlg.grab().save(os.path.join(OUT, "nuke_about.png")); dlg.close()
+U.latest, U.install = U_latest, U_install; T._UPDATE["info"] = None; T._TOOLBAR["bar"] = None
+d = T.setup_dialog(w); d._host_page.check_updates.setChecked(False); d._save_and_accept()
+check(not T.ncfg_bool("nuke_check_updates"), "Nuke page ▸ Check for updates when Nuke starts")
+P.save_cfg({"nuke_check_updates": True})
+
 # ── screenshots ───────────────────────────────────────────────────────────────
 ROOT.path = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_v003.nk")
 w.get_from_file(); app.processEvents()

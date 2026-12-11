@@ -39,8 +39,11 @@ import nuke
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stm_pipeline as P
 import stm_qt as Q
+import stm_update as U
 
-VERSION = "0.6.8"
+VERSION = "0.7.0"
+PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder with menu.py
+ICON = os.path.join(PLUGIN_ROOT, "assets", "icon256.png")
 NK_EXTS = (".nk",)
 STATUS_WIDEST = "Writes set v003 · 12 nodes (selected)"
 
@@ -61,6 +64,7 @@ NUKE_DEFAULTS = {
         {"title": "LOOK", "words": ["look_files", "look"], "collapsed": True},
     ]),
     "nuke_import_collapsed": "",      # built-in IMPORT sections shown collapsed: Plates, Prerenders…
+    "nuke_check_updates": True,       # once a day, look for a newer release on GitHub
     "nuke_read_start": "shot",        # where R's file browser opens (see START_PLACES)
     "nuke_write_start": "shot",       # where a new Write's file browser opens, or "render" = SET WRITES path
 }
@@ -508,7 +512,14 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         del self._status_log[25:]
 
     def _show_status_log(self):
+        self._status_menu().exec(QtGui.QCursor.pos())
+
+    def _status_menu(self):
         m = QtWidgets.QMenu(self)
+        if _UPDATE["info"]:
+            v = _UPDATE["info"]["version"]
+            m.addAction(Q.mini_icon("refresh"), f"Update to {v}…").triggered.connect(lambda: update_now(self))
+            m.addSeparator()
         if not self._status_log:
             m.addAction("No actions yet").setEnabled(False)
         else:
@@ -517,7 +528,7 @@ class StudioToolbarNuke(QtWidgets.QWidget):
             a = m.addAction(f"{when}   {text}" + (f"      {detail}" if detail else ""))
             if detail:
                 a.triggered.connect(lambda c=False, d=detail: QtWidgets.QApplication.clipboard().setText(d))
-        m.exec(QtGui.QCursor.pos())
+        return m
 
     # ── selection ─────────────────────────────────────────────────────────────
     def sel(self):
@@ -1484,6 +1495,7 @@ class NukeSetupPage:
         v.addWidget(card)
 
         card, c = dlg._card("Toolbar")
+        self._toolbar_card_c = c
         grid = QtWidgets.QGridLayout(); grid.setHorizontalSpacing(S(12)); grid.setVerticalSpacing(S(10))
         self.size = QtWidgets.QComboBox()
         for key, label in (("small", "Small — one point under Nuke's text, compact"),
@@ -1499,6 +1511,16 @@ class NukeSetupPage:
         grid.setColumnStretch(1, 1)
         c.addLayout(grid)
         c.addWidget(dlg._hint("Size and colors are saved per user, not in the shared config."))
+        v.addWidget(card)
+
+        card, c = dlg._card("Updates")
+        row = QtWidgets.QHBoxLayout(); row.setSpacing(S(12))
+        self.check_updates = QtWidgets.QCheckBox("Check for updates when Nuke starts")
+        self.check_updates.setChecked(ncfg_bool("nuke_check_updates"))
+        about = QtWidgets.QPushButton("About…"); about.setObjectName("flat_btn")
+        about.clicked.connect(lambda: AboutDialog(dlg).exec())
+        row.addWidget(self.check_updates); row.addStretch(); row.addWidget(about)
+        c.addLayout(row)
         v.addWidget(card)
         v.addStretch()
         return pg
@@ -1522,7 +1544,8 @@ class NukeSetupPage:
         return out
 
     def data(self):
-        return {"nuke_import_groups_on": self.groups_on.isChecked(),
+        return {"nuke_check_updates": self.check_updates.isChecked(),
+                "nuke_import_groups_on": self.groups_on.isChecked(),
                 "nuke_import_groups": json.dumps(self._groups_data()),
                 "nuke_import_collapsed": ", ".join(n for n, chk in self.fold_chks.items() if chk.isChecked()),
                 "nuke_read_start": self.read_start.currentData(),
@@ -1622,6 +1645,8 @@ def toggle_toolbar():
 
 def startup(tries=40):
     """Called from menu.py: add the toolbar once Nuke's main window exists."""
+    if tries == 40:
+        QtCore.QTimer.singleShot(4000, check_updates)      # quietly, once Nuke is up
     if not P.load_state().get("nuke_toolbar_visible", True):
         return
     if show_toolbar() is None and tries > 0:
@@ -1674,3 +1699,144 @@ def install_hooks():
         nuke.menu("Nodes").addCommand("Image/Read", "studiotoolbar_nuke.create_read()", "r", icon="Read.png")
     except Exception as e:
         print(f"[STM] Read command: {e}")
+
+
+# ── updates + about ──────────────────────────────────────────────────────────
+_UPDATE = {"info": None}
+
+class _Notifier(QtCore.QObject):
+    found = QtCore.Signal(object)
+
+_NOTIFIER = {"obj": None}
+
+def check_updates(force=False):
+    """Once a day (or now with force): look for a newer release in the background."""
+    import threading, datetime
+    today = datetime.date.today().isoformat()
+    if not force:
+        if not ncfg_bool("nuke_check_updates"): return
+        if P.load_state().get("nuke_update_checked") == today: 
+            last = P.load_state().get("nuke_update_seen")      # still show what we found today
+            if last and U.newer(last.get("version"), VERSION): _on_update_found(last)
+            return
+    if _NOTIFIER["obj"] is None:
+        _NOTIFIER["obj"] = _Notifier()
+        _NOTIFIER["obj"].found.connect(_on_update_found)
+    def work():
+        info = U.latest()
+        if info is None: return
+        P.save_state({"nuke_update_checked": today, "nuke_update_seen": info})
+        try: _NOTIFIER["obj"].found.emit(info)
+        except RuntimeError: pass
+    threading.Thread(target=work, daemon=True).start()
+
+def _on_update_found(info):
+    if not info or not U.newer(info.get("version"), VERSION):
+        _UPDATE["info"] = None; return
+    _UPDATE["info"] = info
+    w = _bar_widget_if_open()
+    if w is not None:
+        w._set_status(f"Update {info['version']} available", Q.C_WARN, "Click here to update")
+
+def _bar_widget_if_open():
+    bar = _TOOLBAR["bar"]
+    try:
+        return bar.findChild(StudioToolbarNuke) if bar is not None else None
+    except RuntimeError:
+        return None
+
+def update_now(parent=None, info=None):
+    """Ask, download the release zip and copy it over the toolbar's folder."""
+    info = info or _UPDATE["info"]
+    if not info: return False
+    box = QtWidgets.QMessageBox(QtWidgets.QMessageBox.Question, "Update Studio Toolbar",
+        f"Update Studio Toolbar for Nuke from {VERSION} to {info['version']}?\n\n"
+        f"The files in\n{_fwd(PLUGIN_ROOT)}\nwill be replaced. Everyone who loads the toolbar "
+        "from this folder gets the update.\n\nRestart Nuke afterwards.",
+        QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.Cancel, parent)
+    if box.exec() != QtWidgets.QMessageBox.Yes: return False
+    QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+    try:
+        U.install(info["url"], PLUGIN_ROOT)
+    except Exception as e:
+        QtWidgets.QApplication.restoreOverrideCursor()
+        QtWidgets.QMessageBox.warning(parent, "Update Studio Toolbar",
+            f"The update couldn't be installed:\n{e}\n\nYou can download it from\n{info.get('page', U.REPO_URL)}")
+        return False
+    QtWidgets.QApplication.restoreOverrideCursor()
+    _UPDATE["info"] = None
+    w = _bar_widget_if_open()
+    if w is not None: w._set_status(f"Updated to {info['version']} · restart Nuke", Q.C_OK, _fwd(PLUGIN_ROOT))
+    QtWidgets.QMessageBox.information(parent, "Update Studio Toolbar",
+        f"Updated to {info['version']}.\nRestart Nuke to use it.")
+    return True
+
+
+class AboutDialog(QtWidgets.QDialog):
+    """Name, version, repo — and a quiet check for updates."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("About Studio Toolbar")
+        self.setStyleSheet(Q._dialog_style())
+        S = Q.S
+        L = QtWidgets.QVBoxLayout(self)
+        L.setContentsMargins(S(28), S(24), S(28), S(20)); L.setSpacing(S(6))
+        if os.path.isfile(ICON):
+            logo = QtWidgets.QLabel()
+            logo.setPixmap(QtGui.QPixmap(ICON).scaled(S(56), S(56), QtCore.Qt.KeepAspectRatio,
+                                                        QtCore.Qt.SmoothTransformation))
+            logo.setAlignment(QtCore.Qt.AlignHCenter)
+            L.addWidget(logo); L.addSpacing(S(6))
+        def line(text, obj=None, rich=False):
+            l = QtWidgets.QLabel(text); l.setAlignment(QtCore.Qt.AlignHCenter)
+            if obj: l.setObjectName(obj)
+            if rich:
+                l.setTextFormat(QtCore.Qt.RichText); l.setOpenExternalLinks(True)
+            L.addWidget(l); return l
+        t = line("Studio Toolbar for Nuke"); f = t.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() * 1.15); t.setFont(f)
+        line(f"Version {VERSION}", "hint")
+        L.addSpacing(S(8))
+        line(f'<a style="color:{Q.MX_TEXT};" href="{U.REPO_URL}">github.com/{U.REPO}</a>', rich=True)
+        line("Javi Bravo", "hint")
+        L.addSpacing(S(10))
+        self.result = line("", "hint")
+        row = QtWidgets.QHBoxLayout(); row.addStretch()
+        self.check = QtWidgets.QPushButton("Check for updates"); self.check.clicked.connect(self._check)
+        self.upd = QtWidgets.QPushButton("Update"); self.upd.setVisible(False); self.upd.clicked.connect(self._update)
+        close = QtWidgets.QPushButton("Close"); close.clicked.connect(self.accept)
+        for b in (self.check, self.upd, close): row.addWidget(b)
+        row.addStretch()
+        L.addLayout(row)
+        self._info = None
+        if _UPDATE["info"]: self._show(_UPDATE["info"])
+
+    def _show(self, info):
+        if info and U.newer(info["version"], VERSION):
+            self._info = info
+            self.result.setText(f"Version {info['version']} is available.")
+            self.upd.setText(f"Update to {info['version']}"); self.upd.setVisible(True)
+        else:
+            self.result.setText("You have the latest version.")
+            self.upd.setVisible(False)
+
+    def _check(self):
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            info = U.latest()
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        if info is None:
+            self.result.setText("Couldn't reach GitHub. Try again later."); return
+        P.save_state({"nuke_update_seen": info})
+        _on_update_found(info)
+        self._show(info)
+
+    def _update(self):
+        if update_now(self, self._info): self.accept()
+
+
+def about(check=False):
+    dlg = AboutDialog(_main_window())
+    if check: QtCore.QTimer.singleShot(0, dlg._check)
+    dlg.exec()

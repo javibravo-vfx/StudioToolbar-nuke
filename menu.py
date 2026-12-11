@@ -17,6 +17,9 @@ if nuke.GUI:
     m.addCommand("Set Writes", "studiotoolbar_nuke.run('set_writes')")
     m.addSeparator()
     m.addCommand("Pipeline Setup…", "studiotoolbar_nuke.run('open_setup')")
+    m.addSeparator()
+    m.addCommand("Check for Updates…", "studiotoolbar_nuke.about(check=True)")
+    m.addCommand("About Studio Toolbar…", "studiotoolbar_nuke.about()")
 
     # Also as a panel (Pane ▸ Studio Toolbar), to dock it inside any pane instead
     nukescripts.panels.registerWidgetAsPanel(

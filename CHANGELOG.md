@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+- **Updates**: once a day, when Nuke starts, it looks for a newer release on GitHub (in the background).
+  If there is one, the status says *Update x.y.z available*; click it ▸ *Update to x.y.z…* downloads the
+  release and replaces the toolbar's files (restart Nuke afterwards). Turn it off in ⚙ ▸ Nuke ▸ Updates.
+- **About** (Studio Toolbar menu, or ⚙ ▸ Nuke ▸ About…): version, repo link and *Check for updates*.
+- New logo; README in the style of the other apps, the full reference moved to `docs/USER-GUIDE.md`.
+
 ## 0.6.8
 - Defaults = Wanka's setup, so a fresh install works like the studio's: task subfolders
   (1_matchmove: textures, import, footage · 6_animation / 7_fx: cache · 8_lighting: textures, hdri,

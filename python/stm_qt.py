@@ -914,6 +914,8 @@ class PipelineSetupDialog(QtWidgets.QDialog):
         # HOST (e.g. Nuke): the app's own settings
         if self._host_page is not None:
             self._add_page(self._host_page.title, self._host_page.build(self))
+            for title, build in getattr(self._host_page, "extra_pages", lambda: [])():
+                self._add_page(title, build(self))          # e.g. Nuke ▸ Updates
 
         # FOOTER
         footer = QtWidgets.QWidget(); footer.setObjectName("footer")

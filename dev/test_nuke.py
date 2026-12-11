@@ -379,8 +379,8 @@ def setup():
     return T.setup_dialog(w)
 def items(lw): return [lw.item(i).text() for i in range(lw.count())]
 dlg = setup()
-check(items(dlg.nav) == ["Project", "Departments", "Tasks", "Output", "Nuke"],
-      "pages: Project · Departments · Tasks · Output · Nuke")
+check(items(dlg.nav) == ["Project", "Departments", "Tasks", "Output", "Nuke", "Updates"],
+      "pages: Project · Departments · Tasks · Output · Nuke · Updates")
 check(dlg._master_of(dlg.sub_list, default=False) == "1_projects", "Tasks ▸ 3D's master folder ticked (1_projects)")
 check((dlg.ed_seq_show.text(), dlg.ed_shot_show.text(), dlg.ed_exclude.text()) == ("[0-9]*", "{project}_*", "3D,SOURCE,FOOTAGE,AUDIO,RENDER"),
       "Project ▸ Folder filters preset ([0-9]* · {project}_* · Hide = the old 'Not sequences')")
@@ -477,7 +477,7 @@ P.save_cfg({"departments": json.dumps([{"name": "3D", "has_tasks": True},
             {"name": "Comp", "has_tasks": False, "folders": ["0_assets", "1_projects", "2_prerenders", "3_review", "4_publish"]},
             {"name": "DMP", "has_tasks": False, "folders": ["1_projects", "2_review", "3_publish"]}])})
 dlg = T.setup_dialog(None); dlg.show()
-for i, name in ((0, "project"), (1, "departments"), (2, "tasks"), (3, "output"), (4, "nuke")):
+for i, name in ((0, "project"), (1, "departments"), (2, "tasks"), (3, "output"), (4, "nuke"), (5, "updates")):
     dlg.nav.setCurrentRow(i); app.processEvents(); dlg.grab().save(os.path.join(OUT, f"nuke_setup_{name}.png"))
 dlg.nav.setCurrentRow(1); dlg.dept_list.setCurrentRow(1); app.processEvents(); dlg.grab().save(os.path.join(OUT, "nuke_setup_departments_comp.png"))
 dlg.close()
@@ -542,12 +542,20 @@ dlg = T.AboutDialog(None)
 txt = " ".join(l.text() for l in dlg.findChildren(QtWidgets.QLabel))
 check(f"Version {T.VERSION}" in txt and "github.com/javibravo-vfx/StudioToolbar-nuke" in txt and "Javi Bravo" in txt, "About: name, version, repo, author")
 U.latest = lambda *a, **k: {"version": T.VERSION, "url": "u", "page": "p"}; dlg._check()
-check(dlg.result.text() == "You have the latest version." and not dlg.upd.isVisible(), "About ▸ Check for updates: up to date")
+check(dlg.result.text().startswith("You have the latest version") and not dlg.upd.isVisible(), "About ▸ Check for updates: up to date")
 U.latest = lambda *a, **k: info; dlg.show(); dlg._check(); app.processEvents()
 check(dlg.result.text() == "Version 9.1.0 is available." and dlg.upd.isVisible(), "About ▸ Check for updates: newer version + Update button")
 dlg.grab().save(os.path.join(OUT, "nuke_about.png")); dlg.close()
-U.latest, U.install = U_latest, U_install; T._UPDATE["info"] = None; T._TOOLBAR["bar"] = None
-d = T.setup_dialog(w); d._host_page.check_updates.setChecked(False); d._save_and_accept()
+U.install = U_install; T._UPDATE["info"] = None; T._TOOLBAR["bar"] = None
+d = T.setup_dialog(w)
+names = [d.nav.item(i).text() for i in range(d.nav.count())]
+txt = " ".join(l.text() for l in d.findChildren(QtWidgets.QLabel))
+check(names[-1] == "Updates" and "Javi Bravo" in txt and f"Version {T.VERSION}" in txt
+      and d._host_page.updates.check.text() == "Check for updates", "Pipeline Setup ▸ Updates: about + update buttons")
+U.latest = lambda *a, **k: info; d._host_page.updates.check_now()
+check(d._host_page.updates.upd.text() == "Update to 9.1.0" and not d._host_page.updates.upd.isHidden(), "Updates page finds 9.1.0")
+U.latest = U_latest; T._UPDATE["info"] = None
+d._host_page.check_updates.setChecked(False); d._save_and_accept()
 check(not T.ncfg_bool("nuke_check_updates"), "Nuke page ▸ Check for updates when Nuke starts")
 P.save_cfg({"nuke_check_updates": True})
 

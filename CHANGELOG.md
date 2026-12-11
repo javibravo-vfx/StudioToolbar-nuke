@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+- Pipeline Setup ▸ **Updates** (below Nuke): logo, version, repo and author, plus *Check for updates when
+  Nuke starts*, **Check for updates** and **Update to x.y.z**. Studio Toolbar ▸ About… / Check for Updates…
+  open it.
+
 ## 0.7.0
 - **Updates**: once a day, when Nuke starts, it looks for a newer release on GitHub (in the background).
   If there is one, the status says *Update x.y.z available*; click it ▸ *Update to x.y.z…* downloads the

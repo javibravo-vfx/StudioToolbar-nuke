@@ -5,7 +5,7 @@ Pipeline toolbar for Nuke: project / sequence / shot / department navigation, ve
 save, plates / renders / cameras import and Write outputs, with the same config, look and Setup
 as [Studio Toolbar for MAX](https://github.com/javibravo-vfx/StudioToolbar-max), Maya, Houdini and Blender.
 
-Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.7.0 · Author: Javi Bravo (VFX)
+Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.7.1 · Author: Javi Bravo (VFX)
 
 
 ```
@@ -79,8 +79,8 @@ in the background. If there is one, the status shows *Update x.y.z available*: c
 It downloads the release zip and copies its files over the toolbar's folder (anything else in that folder is left alone);
 restart Nuke afterwards. When the toolbar is loaded from a shared folder (e.g. `T:`), everyone who uses that folder gets the update.
 
-**Studio Toolbar ▸ About…** (or ⚙ ▸ Nuke ▸ About…) shows the version and the repo, with *Check for updates*.
-Turn the daily check off in ⚙ ▸ Nuke ▸ Updates.
+**⚙ ▸ Updates** (also Studio Toolbar ▸ About… / Check for Updates…) shows the version and the repo, with
+*Check for updates*, *Update to x.y.z* and the daily check on / off.
 
 ## Shared config
 

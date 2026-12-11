@@ -41,7 +41,7 @@ import stm_pipeline as P
 import stm_qt as Q
 import stm_update as U
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder with menu.py
 ICON = os.path.join(PLUGIN_ROOT, "assets", "icon256.png")
 NK_EXTS = (".nk",)
@@ -1387,13 +1387,15 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         restyle()
         self._set_status("Nuke colors" if nuke_colors else "Max colors", Q.C_OK)
 
-    def open_setup(self, page=None):
-        """Pipeline Setup, with a Nuke page for this app's own settings."""
+    def open_setup(self, page=None, check=False):
+        """Pipeline Setup, with the Nuke and Updates pages for this app."""
         dlg = setup_dialog(self)
         host = dlg._host_page
         if page:
             names = [dlg.nav.item(i).text() for i in range(dlg.nav.count())]
             if page in names: dlg.nav.setCurrentRow(names.index(page))
+        if check and getattr(host, "updates", None) is not None:
+            QtCore.QTimer.singleShot(0, host.updates.check_now)
         if not dlg.exec(): return
         if host.size_changed:
             QtCore.QTimer.singleShot(0, rebuild)              # new sizes: rebuild the bar
@@ -1513,14 +1515,27 @@ class NukeSetupPage:
         c.addWidget(dlg._hint("Size and colors are saved per user, not in the shared config."))
         v.addWidget(card)
 
+        v.addStretch()
+        return pg
+
+    def extra_pages(self):
+        return [("Updates", self._build_updates)]
+
+    def _build_updates(self, dlg):
+        """Pipeline Setup ▸ Updates: who made it, the version, and updates."""
+        S = Q.S
+        pg, v = dlg._page("Updates", "Studio Toolbar for Nuke updates itself from its GitHub releases.")
+        card, c = dlg._card()
+        c.addWidget(AboutPanel(dlg, with_buttons=False))
+        v.addWidget(card)
         card, c = dlg._card("Updates")
-        row = QtWidgets.QHBoxLayout(); row.setSpacing(S(12))
-        self.check_updates = QtWidgets.QCheckBox("Check for updates when Nuke starts")
+        self.check_updates = QtWidgets.QCheckBox("Check for updates when Nuke starts  (once a day)")
         self.check_updates.setChecked(ncfg_bool("nuke_check_updates"))
-        about = QtWidgets.QPushButton("About…"); about.setObjectName("flat_btn")
-        about.clicked.connect(lambda: AboutDialog(dlg).exec())
-        row.addWidget(self.check_updates); row.addStretch(); row.addWidget(about)
-        c.addLayout(row)
+        c.addWidget(self.check_updates)
+        self.updates = UpdatesRow(dlg)
+        c.addWidget(self.updates)
+        c.addWidget(dlg._hint(f"Updating replaces the files in  {_fwd(PLUGIN_ROOT)}  — everyone who loads the "
+                              "toolbar from there gets it. Restart Nuke afterwards."))
         v.addWidget(card)
         v.addStretch()
         return pg
@@ -1772,42 +1787,42 @@ def update_now(parent=None, info=None):
     return True
 
 
-class AboutDialog(QtWidgets.QDialog):
-    """Name, version, repo — and a quiet check for updates."""
+class AboutPanel(QtWidgets.QWidget):
+    """Logo, name, version, repo, author — quiet and centered."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, with_buttons=True):
         super().__init__(parent)
-        self.setWindowTitle("About Studio Toolbar")
-        self.setStyleSheet(Q._dialog_style())
         S = Q.S
-        L = QtWidgets.QVBoxLayout(self)
-        L.setContentsMargins(S(28), S(24), S(28), S(20)); L.setSpacing(S(6))
+        L = QtWidgets.QVBoxLayout(self); L.setContentsMargins(0, S(6), 0, S(6)); L.setSpacing(S(4))
         if os.path.isfile(ICON):
             logo = QtWidgets.QLabel()
-            logo.setPixmap(QtGui.QPixmap(ICON).scaled(S(56), S(56), QtCore.Qt.KeepAspectRatio,
+            logo.setPixmap(QtGui.QPixmap(ICON).scaled(S(52), S(52), QtCore.Qt.KeepAspectRatio,
                                                         QtCore.Qt.SmoothTransformation))
             logo.setAlignment(QtCore.Qt.AlignHCenter)
-            L.addWidget(logo); L.addSpacing(S(6))
+            L.addWidget(logo); L.addSpacing(S(4))
         def line(text, obj=None, rich=False):
             l = QtWidgets.QLabel(text); l.setAlignment(QtCore.Qt.AlignHCenter)
             if obj: l.setObjectName(obj)
-            if rich:
-                l.setTextFormat(QtCore.Qt.RichText); l.setOpenExternalLinks(True)
+            if rich: l.setTextFormat(QtCore.Qt.RichText); l.setOpenExternalLinks(True)
             L.addWidget(l); return l
-        t = line("Studio Toolbar for Nuke"); f = t.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() * 1.15); t.setFont(f)
+        t = line("Studio Toolbar for Nuke"); f = t.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() * 1.1); t.setFont(f)
         line(f"Version {VERSION}", "hint")
-        L.addSpacing(S(8))
+        L.addSpacing(S(6))
         line(f'<a style="color:{Q.MX_TEXT};" href="{U.REPO_URL}">github.com/{U.REPO}</a>', rich=True)
         line("Javi Bravo", "hint")
-        L.addSpacing(S(10))
-        self.result = line("", "hint")
-        row = QtWidgets.QHBoxLayout(); row.addStretch()
-        self.check = QtWidgets.QPushButton("Check for updates"); self.check.clicked.connect(self._check)
+
+
+class UpdatesRow(QtWidgets.QWidget):
+    """[Check for updates]  result  [Update to x.y.z]"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        S = Q.S
+        row = QtWidgets.QHBoxLayout(self); row.setContentsMargins(0, S(4), 0, S(2)); row.setSpacing(S(10))
+        self.check = QtWidgets.QPushButton("Check for updates"); self.check.clicked.connect(self.check_now)
+        self.result = QtWidgets.QLabel(""); self.result.setObjectName("hint")
         self.upd = QtWidgets.QPushButton("Update"); self.upd.setVisible(False); self.upd.clicked.connect(self._update)
-        close = QtWidgets.QPushButton("Close"); close.clicked.connect(self.accept)
-        for b in (self.check, self.upd, close): row.addWidget(b)
-        row.addStretch()
-        L.addLayout(row)
+        row.addWidget(self.check); row.addWidget(self.result, 1); row.addWidget(self.upd)
         self._info = None
         if _UPDATE["info"]: self._show(_UPDATE["info"])
 
@@ -1817,10 +1832,10 @@ class AboutDialog(QtWidgets.QDialog):
             self.result.setText(f"Version {info['version']} is available.")
             self.upd.setText(f"Update to {info['version']}"); self.upd.setVisible(True)
         else:
-            self.result.setText("You have the latest version.")
+            self.result.setText(f"You have the latest version ({VERSION}).")
             self.upd.setVisible(False)
 
-    def _check(self):
+    def check_now(self):
         QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         try:
             info = U.latest()
@@ -1833,10 +1848,32 @@ class AboutDialog(QtWidgets.QDialog):
         self._show(info)
 
     def _update(self):
-        if update_now(self, self._info): self.accept()
+        if update_now(self.window(), self._info):
+            self.upd.setVisible(False); self.result.setText("Updated — restart Nuke to use it.")
+
+
+class AboutDialog(QtWidgets.QDialog):
+    """About + updates on its own (used when the toolbar isn't open)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("About Studio Toolbar")
+        self.setStyleSheet(Q._dialog_style())
+        S = Q.S
+        L = QtWidgets.QVBoxLayout(self); L.setContentsMargins(S(28), S(20), S(28), S(18)); L.setSpacing(S(10))
+        L.addWidget(AboutPanel(self))
+        self.row = UpdatesRow(self); L.addWidget(self.row)
+        close = QtWidgets.QPushButton("Close"); close.clicked.connect(self.accept)
+        h = QtWidgets.QHBoxLayout(); h.addStretch(); h.addWidget(close); L.addLayout(h)
+        # names the tests and older code use
+        self.result, self.upd, self._check = self.row.result, self.row.upd, self.row.check_now
 
 
 def about(check=False):
-    dlg = AboutDialog(_main_window())
-    if check: QtCore.QTimer.singleShot(0, dlg._check)
-    dlg.exec()
+    """Studio Toolbar ▸ About / Check for Updates: Pipeline Setup on its Updates page."""
+    w = _bar_widget()
+    if w is None:
+        dlg = AboutDialog(_main_window())
+        if check: QtCore.QTimer.singleShot(0, dlg._check)
+        dlg.exec(); return
+    w.open_setup("Updates", check=check)

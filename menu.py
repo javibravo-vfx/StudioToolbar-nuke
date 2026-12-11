@@ -1,0 +1,27 @@
+# -*- coding: utf-8 -*-
+"""Studio Toolbar for NUKE — loaded by Nuke from the plugin path (see README › Install)."""
+import os
+import nuke
+
+nuke.pluginAddPath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "python"))
+
+if nuke.GUI:
+    import nukescripts
+    import studiotoolbar_nuke
+
+    # Menu: Studio Toolbar ▸ …
+    m = nuke.menu("Nuke").addMenu("Studio Toolbar")
+    m.addCommand("Show / Hide Toolbar", "studiotoolbar_nuke.toggle_toolbar()")
+    m.addSeparator()
+    m.addCommand("Save Next Version", "studiotoolbar_nuke.quick_save()")
+    m.addCommand("Set Writes", "studiotoolbar_nuke.run('set_writes')")
+    m.addSeparator()
+    m.addCommand("Pipeline Setup…", "studiotoolbar_nuke.run('open_setup')")
+    m.addCommand("Comp Setup…", "studiotoolbar_nuke.run('open_comp_setup')")
+
+    # Also as a panel (Pane ▸ Studio Toolbar), to dock it inside any pane instead
+    nukescripts.panels.registerWidgetAsPanel(
+        "studiotoolbar_nuke.StudioToolbarNuke", "Studio Toolbar", "com.javibravo.StudioToolbar")
+
+    # The toolbar on the main window, top (remembers if you hid it or moved it to the bottom)
+    studiotoolbar_nuke.startup()

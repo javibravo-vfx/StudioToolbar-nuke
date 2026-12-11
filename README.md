@@ -60,7 +60,7 @@ prerenders, …review… = mov / dailies, …publish… = final renders.
 
 ## Install
 
-1. Copy this repo to the studio share as `T:\.studio-toolbar\nuke\` (next to `max\`, `houdini\`…).
+1. Download the zip of the latest [release](https://github.com/javibravo-vfx/StudioToolbar-nuke/releases/latest) and copy the contents of its `StudioToolbar-nuke` folder to the studio share as `T:\.studio-toolbar\nuke\` (next to `max\`, `houdini\`…), so `menu.py` is right inside it.
 2. Add this line to `init.py` in your `.nuke` folder (create the file if it doesn't exist):
    ```python
    nuke.pluginAddPath("T:/.studio-toolbar/nuke")
@@ -100,5 +100,8 @@ dev/make_tree.py                  fake pipeline folder tree for the tests
 
 Run the tests with `pip install PySide6-Essentials` then
 `QT_QPA_PLATFORM=offscreen python dev/test_nuke.py`.
+
+Releases are automatic: when `main` has a `VERSION` (in `python/studiotoolbar_nuke.py`) without a release,
+GitHub Actions runs the tests and publishes `v<VERSION>` with the zip and that version's CHANGELOG notes.
 
 `stm_pipeline.py` and `stm_qt.py` are shared with the other toolbars; change them in all places together.

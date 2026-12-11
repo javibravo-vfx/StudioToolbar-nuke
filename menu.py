@@ -17,11 +17,13 @@ if nuke.GUI:
     m.addCommand("Set Writes", "studiotoolbar_nuke.run('set_writes')")
     m.addSeparator()
     m.addCommand("Pipeline Setup…", "studiotoolbar_nuke.run('open_setup')")
-    m.addCommand("Comp Setup…", "studiotoolbar_nuke.run('open_comp_setup')")
 
     # Also as a panel (Pane ▸ Studio Toolbar), to dock it inside any pane instead
     nukescripts.panels.registerWidgetAsPanel(
         "studiotoolbar_nuke.StudioToolbarNuke", "Studio Toolbar", "com.javibravo.StudioToolbar")
+
+    # New Writes point to the shot · R opens the browser in the current folder
+    studiotoolbar_nuke.install_hooks()
 
     # The toolbar on the main window, top (remembers if you hid it or moved it to the bottom)
     studiotoolbar_nuke.startup()

@@ -40,13 +40,16 @@ class Node:
     def setSelected(self, s): self.sel = s
     def isSelected(self): return self.sel
     def format(self): return Fmt(4096, 2160)
+    def setInput(self, i, n): self.inputs = getattr(self, "inputs", {}); self.inputs[i] = n
+    def input(self, i): return getattr(self, "inputs", {}).get(i)
 class Root(Node):
     path = ""; mod = False
     def name(self): return self.path or "Root"
     def modified(self): return self.mod
 ROOT = Root("Root", first_frame=1, last_frame=100, format="HD_1080")
 nuke.root = lambda: ROOT
-KNOBS = {"Read": dict(file="", first=1, last=1), "Write": dict(file="", file_type="", create_directories=False),
+KNOBS = {"Read": dict(file="", first=1, last=1), "OCIOCDLTransform": dict(read_from_file=False, file=""),
+         "OCIOFileTransform": dict(file=""), "Write": dict(file="", file_type="", create_directories=False),
          "Camera3": dict(read_from_file=False, file="")}
 def createNode(cls, inpanel=True):
     n = Node(cls, **KNOBS.get(cls, {})); NODES.append(n); CALLS.append(("create", cls)); return n
@@ -77,6 +80,34 @@ nuke.addOnScriptLoad = lambda f: CBS["load"].append(f)
 nuke.addOnScriptSave = lambda f: CBS["save"].append(f)
 nuke.removeOnScriptLoad = lambda f: CBS["load"].remove(f)
 nuke.removeOnScriptSave = lambda f: CBS["save"].remove(f)
+nuke.IMAGE, nuke.SCRIPT, nuke.GEO = 1, 2, 4
+FAVS = {}
+nuke.addFavoriteDir = lambda name, path, typ=0, tooltip="", **k: FAVS.__setitem__(name, path)
+def removeFavoriteDir(name, *a):
+    FAVS.pop(name, None)
+nuke.removeFavoriteDir = removeFavoriteDir
+class _Viewer:
+    def __init__(self): self.n = Node("Viewer", viewerProcess="sRGB (ACES)")
+    def activeInput(self): return 0
+    def node(self): return self.n
+VIEWER = _Viewer()
+nuke.activeViewer = lambda: VIEWER
+RENDERS = []
+nuke.nodes = types.SimpleNamespace(Write=lambda **k: Node("Write", **{**dict(file="", file_type="", transformType="scene",
+                                   display="", view="", _jpeg_quality=0.75), **k}))
+def execute(w, a, b):
+    RENDERS.append({k: v.v for k, v in w.k.items()} | {"src": w.input(0).name(), "frame": a})
+    open(w["file"].value(), "w").close()
+nuke.execute = execute
+nuke.frame = lambda: 1001
+UC = []
+nuke.addOnUserCreate = lambda f, nodeClass=None: UC.append((f, nodeClass))
+THIS = {}
+nuke.thisNode = lambda: THIS.get("n")
+CLIP = {}
+nuke.getClipname = lambda msg, default=None, multiple=False: (CALLS.append(("getClipname", default)), CLIP.get("ret"))[1]
+MENU = []
+nuke.menu = lambda name: types.SimpleNamespace(addCommand=lambda *a, **k: MENU.append(a))
 sys.modules["nuke"] = nuke
 
 from PySide6 import QtWidgets, QtCore
@@ -95,7 +126,7 @@ check(w.project_cb.currentText() == "MOR", "projects listed")
 check([w.seq_cb.itemText(i) for i in range(w.seq_cb.count())] == ["010", "020"], "sequences filtered (FOOTAGE/3D out)")
 check(w.shot_cb.currentText() == "MOR_010_0010", "shot")
 check("notashot" not in [w.shot_cb.itemText(i) for i in range(w.shot_cb.count())], "shot filter {project}_*")
-check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["Comp", "3D"], "depts: every shot folder, _input left out")
+check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["3D", "Comp"], "depts: every shot folder in Setup order, _input left out")
 check(not w.task_cb.isEnabled(), "Comp has no task dropdown")
 check(w.dept_cb.currentText() == "Comp", "dept defaults to Comp")
 d = w._dirs()
@@ -113,7 +144,7 @@ check(os.path.basename(w._next_path()) == "MOR_010_0010_comp_keying_v005.nk", "v
 
 # GET from another shot
 w.shot_cb.setCurrentText("MOR_010_0020"); app.processEvents()
-check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["Comp", "DMP", "3D"], "0020 lists Comp, DMP, 3D (Setup order)")
+check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["3D", "Comp", "DMP"], "0020 lists 3D, Comp, DMP (Setup order)")
 w._update_attention()
 check(w.get_btn.property("attention") is True, "GET turns amber when the script is elsewhere")
 w.get_from_file(); w._update_attention()
@@ -122,9 +153,17 @@ check(w.shot_cb.currentText() == "MOR_010_0010" and w.dept_cb.currentText() == "
 check([w.seq_cb.itemText(i) for i in range(w.seq_cb.count())] == ["010", "020"], "seq filter [0-9]* (edit hidden)")
 
 # OPEN from the recent menu
-w._fill_open_menu()
-acts = [a for a in w._open_menu.actions() if a.isEnabled()]
-check(len(acts) == 4, "open menu lists the 4 scripts")
+def open_sections():
+    w._fill_open_menu(); out, cur = {}, None
+    for a in w._open_menu.actions():
+        if a.isSeparator(): continue
+        if not a.isEnabled() and a.text().isupper(): cur = a.text().split(" IN ")[0]; out[cur] = []; continue
+        if cur and a.isEnabled(): out[cur].append(a)
+    return out
+sec = open_sections()
+check(len(sec["VERSIONS"]) == 4, "open menu lists the 4 versions of this folder")
+check([a.text().split()[0] for a in sec["RECENT SCRIPTS"]] == ["MOR_010_0010_comp_v003.nk"], "the quick save is in Recent scripts")
+acts = sec["VERSIONS"]
 acts[-1].trigger()
 check(("clear",) in CALLS and CALLS[-1][0] == "open", "open loads in this session (clear + open)")
 
@@ -135,12 +174,49 @@ check(any("aPlate_v01.####.exr 1001-1010" in l for l in labels), "plates listed 
 check(any("cleanplate" in l for l in labels), "plate subfolders listed")
 check(any("lighting" in l and "v003" in l for l in labels), "3D renders listed")
 check(any("camera_v001.abc" in l for l in labels) and any("camera_v001.nk" in l for l in labels), "cameras listed")
+FOLDED = {}
+def import_sections():
+    w._fill_import_menu(); out, cur = {}, None; FOLDED.clear()
+    for a in w._import_menu.actions():
+        if a.isSeparator(): continue
+        if a.menu() is not None:                      # collapsed section: a submenu "TITLE   (n)"
+            title = a.text().split("   (")[0]; FOLDED[title] = a.menu()
+            out[title] = [x.text().strip() for x in a.menu().actions() if x.isEnabled()]; cur = None; continue
+        if not a.isEnabled() and a.text().isupper(): cur = a.text(); out[cur] = []; continue
+        if cur: out[cur].append(a.text().strip())
+    return out
+def all_actions():
+    acts = []
+    for a in w._import_menu.actions():
+        acts += a.menu().actions() if a.menu() is not None else [a]
+    return acts
+sec = import_sections()
+check(list(sec)[:3] == ["PLATES", "REFERENCES", "LOOK"], "IMPORT groups go right under Plates")
+check(not any("editref" in x for x in sec["PLATES"]) and any("editref  /  MOR_010_0010_editref_v01.mov" in x for x in sec["REFERENCES"]),
+      "editref → REFERENCES (out of Plates)")
+check(sorted(sec["LOOK"]) == ["Look_Files  /  MOR_010_0010_grade.cdl", "Look_Files  /  MOR_show_look.cube"], "Look_Files → LOOK, with its LUT / CDL files")
+check("LOOK" in FOLDED and "REFERENCES" not in FOLDED and FOLDED["LOOK"].menuAction().text() == "LOOK   (2)",
+      "LOOK collapsed by default (one line, opens on hover)")
+next(a for a in all_actions() if a.text().strip().endswith(".cdl")).trigger()
+check(NODES[-1].cls == "OCIOCDLTransform" and NODES[-1]["read_from_file"].value() is True
+      and NODES[-1]["file"].value().endswith("Look_Files/MOR_010_0010_grade.cdl"), ".cdl → OCIOCDLTransform reading the file")
+next(a for a in all_actions() if a.text().strip().endswith(".cube")).trigger()
+check(NODES[-1].cls == "OCIOFileTransform" and NODES[-1]["file"].value().endswith(".cube"), ".cube → OCIOFileTransform")
+P.save_cfg({"nuke_import_groups_on": False}); sec = import_sections()
+check("REFERENCES" not in sec and any("editref" in x for x in sec["PLATES"]) and not any(".cube" in x for x in sec["PLATES"]),
+      "groups off → everything back in Plates (no LUTs)")
+P.save_cfg({"nuke_import_groups_on": True, "nuke_import_collapsed": "3D renders, Cameras / geo"}); sec = import_sections()
+check(set(FOLDED) == {"LOOK", "3D RENDERS", "CAMERAS / GEO"} and any("lighting" in x for x in sec["3D RENDERS"]),
+      "built-in sections can be collapsed too")
+cam = next(a for a in FOLDED["CAMERAS / GEO"].actions() if a.text().endswith(".abc")); n0 = len(NODES); cam.trigger()
+check(len(NODES) == n0 + 1 and NODES[-1].cls == "Camera3", "a collapsed camera still imports")
+P.save_cfg({"nuke_import_collapsed": ""})
 NODES.clear()
 next(a for a in w._import_menu.actions() if "aPlate" in a.text()).trigger()
 r = NODES[-1]
 check(r.cls == "Read" and r["file"].value().endswith("aPlate_v01.####.exr") and r["last"].value() == 1010, "Read from plate")
 check(ROOT["first_frame"].value() == 1001 and ROOT["last_frame"].value() == 1010, "first Read sets the script range")
-next(a for a in w._import_menu.actions() if a.text().strip().endswith(".abc")).trigger()
+import_sections(); next(a for a in all_actions() if a.text().strip().endswith(".abc")).trigger()
 check(NODES[-1].cls == "Camera3" and NODES[-1]["read_from_file"].value() is True, "camera from .abc")
 
 # SET WRITES
@@ -210,10 +286,10 @@ check(w.dept_cb.currentText() == "Comp" and os.path.isdir(J("VFX-MOR/010/MOR_010
 
 # config: nuke keys saved in the shared file, other keys kept
 P.save_cfg({"tasks": "1_matchmove,7_fx"})
-P.save_cfg({"nuke_plates": "plates"})
+P.save_cfg({"nuke_render_ext": "dpx"})
 c = json.load(open(P.CONFIG_PATH))
-check(c["tasks"] == "1_matchmove,7_fx" and c["nuke_plates"] == "plates", "shared config keeps both")
-P.save_cfg({"nuke_plates": "_input/plates"})
+check(c["tasks"] == "1_matchmove,7_fx" and c["nuke_render_ext"] == "dpx", "shared config keeps both")
+P.save_cfg({"nuke_render_ext": "exr"})
 
 # theme: Nuke colors by default (fallback greys when the palette isn't dark), Max look as an option
 check(T.theme_mode() == "nuke" and Q_.MX_BG == "#232323", "Nuke colors by default (fallback #232323)")
@@ -239,6 +315,191 @@ ROOT.mod = False
 check(T.size_mode() == "small" and abs(Q_.S(100) - 90) <= 1, "Small by default: 10% more compact")
 check("font-size: %gpt" % (app.font().pointSizeF() - 1) in T.toolbar_css(), "font one point under the app's")
 
+# SNAPSHOT — Pipeline Setup ▸ Output (2_review → Comp's 3_review), Max's name parts
+ROOT.path = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_v003.nk")
+w.get_from_file(); app.processEvents()
+grade = Node("Grade", "Grade1"); VIEWER.n.setInput(0, grade)
+w.snapshot()
+snap = J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v001.jpg")
+check(os.path.isfile(snap), "snapshot → Comp/3_review/<script>_<viewed node>_v001.jpg")
+r = RENDERS[-1]
+check(r["src"] == "Grade1" and r["frame"] == 1001 and r["transformType"] == "display"
+      and r["display"] == "ACES" and r["view"] == "sRGB" and r["file_type"] == "jpeg", "rendered with the Viewer's display transform")
+check(not [n for n in NODES if n.cls == "Write" and n["file"].value() == snap.replace("\\", "/")], "temporary Write removed")
+w.snapshot(); check(os.path.isfile(snap.replace("_v001.jpg", "_v002.jpg")), "next snapshot → _v002")
+P.save_cfg({"thumb_subdir": "captures", "nuke_snap_shot": True, "nuke_snap_script": False})
+w.dept_cb.setCurrentText("3D"); w.task_cb.setCurrentText("8_lighting"); app.processEvents()
+w.snapshot()
+check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/3D/8_lighting/2_review/captures/MOR_010_0010_Grade1_v001.jpg")),
+      "3D task → 2_review/captures, name parts from the Setup")
+P.save_cfg({"thumb_subdir": "", "nuke_snap_shot": False, "nuke_snap_script": True})
+P.save_cfg({"snap_inc_maxfile": False, "snap_inc_camera": False})          # the 3D apps' parts don't touch Nuke's
+w.dept_cb.setCurrentText("Comp"); app.processEvents(); w.snapshot()
+check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v003.jpg")), "Nuke's name parts are its own")
+P.save_cfg({"thumb_subfolder": "7_review"}); w.snapshot()
+check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v004.jpg")),
+      "Save into matched without its number (7_review → 3_review)")
+P.save_cfg({"thumb_subfolder": "2_review", "snap_inc_maxfile": True, "snap_inc_camera": True})
+w.dept_cb.setCurrentText("3D"); w.task_cb.setCurrentText("8_lighting"); app.processEvents()
+
+# favorites + new Read / Write
+check(FAVS.get("STM Here", "").endswith("3D/8_lighting/") and FAVS.get("STM Shot", "").endswith("MOR_010_0010/"),
+      "file browser favorites follow the dropdowns")
+w.dept_cb.setCurrentText("Comp"); app.processEvents()
+check(FAVS["STM Here"].endswith("MOR_010_0010/Comp/"), "favorites update on change")
+T.install_hooks()
+check(UC and UC[-1][1] == "Write" and MENU and MENU[-1][0] == "Image/Read" and MENU[-1][2] == "r", "hooks installed (Write callback, R)")
+T._TOOLBAR["bar"] = types.SimpleNamespace(findChild=lambda cls: w)
+ROOT.path = ""
+nw0 = Node("Write", "Write4", **KNOBS["Write"]); THIS["n"] = nw0; UC[-1][0]()
+check(nw0["file"].value() == J("VFX-MOR/010/MOR_010_0010") + "/", "new Write opens in the shot folder (default)")
+P.save_cfg({"nuke_write_start": "render"})
+nw = Node("Write", "Write5", **KNOBS["Write"]); THIS["n"] = nw; UC[-1][0]()
+check(nw["file"].value() == J("VFX-MOR/010/MOR_010_0010/Comp/4_publish/MOR_010_0010_comp_v001/MOR_010_0010_comp_v001_####.exr"),
+      "new Write in an untitled script → <shot>_comp_v001 in publish")
+ROOT.path = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_keying_v004.nk")
+nw2 = Node("Write", "Write_precomp", **KNOBS["Write"]); THIS["n"] = nw2; UC[-1][0]()
+check("2_prerenders/MOR_010_0010_comp_keying_precomp_v004/" in nw2["file"].value(), "new Write follows the script (precomp → prerenders)")
+P.save_cfg({"nuke_write_start": "shot"})
+CLIP["ret"] = [J("VFX-MOR/010/MOR_010_0010/_input/aPlate/MOR_010_0010_aPlate_v01.####.exr 1001-1010")]
+NODES.clear(); T.create_read()
+check(("getClipname", J("VFX-MOR/010/MOR_010_0010") + "/") in CALLS[-2:] and NODES[-1]["last"].value() == 1010,
+      "R opens in the shot folder (default) and creates the Read")
+for place, rel in (("here", "Comp"), ("master", "Comp/1_projects"), ("review", "Comp/3_review"),
+                   ("publish", "Comp/4_publish"), ("plates", "_input")):
+    P.save_cfg({"nuke_read_start": place}); T.create_read()
+    check(("getClipname", J("VFX-MOR/010/MOR_010_0010/" + rel) + "/") in CALLS[-2:], f"Read opens in: {place} → {rel}")
+P.save_cfg({"nuke_read_start": "shot"})
+T._TOOLBAR["bar"] = None
+
+# Pipeline Setup, unified: Project · Departments (has tasks?) · Tasks · Task folders · Output · Nuke
+def setup():
+    return T.setup_dialog(w)
+def items(lw): return [lw.item(i).text() for i in range(lw.count())]
+dlg = setup()
+check(items(dlg.nav) == ["Project", "Departments", "Tasks", "Output", "Nuke"],
+      "pages: Project · Departments · Tasks · Output · Nuke")
+check(dlg._master_of(dlg.sub_list, default=False) == "1_projects", "Tasks ▸ 3D's master folder ticked (1_projects)")
+check((dlg.ed_seq_show.text(), dlg.ed_shot_show.text(), dlg.ed_exclude.text()) == ("[0-9]*", "{project}_*", "3D,SOURCE,FOOTAGE,AUDIO,RENDER"),
+      "Project ▸ Folder filters preset ([0-9]* · {project}_* · Hide = the old 'Not sequences')")
+check(items(dlg.dept_list) == ["3D", "Comp", "DMP"], "Departments lists 3D too")
+check(dlg.chk_snap_camera.text() == "Node" and dlg.chk_snap_maxfile.text() == "Script filename"
+      and dlg.chk_snap_maxfile.isChecked() and dlg.chk_snap_camera.isChecked() and not dlg.chk_snap_shot.isChecked()
+      and dlg._snap_preview_lbl.text() == "scriptname_Grade1_v001.jpg", "Output ▸ snapshot parts in Nuke: Script filename + Node")
+check("1001" in dlg.render_sep_cb.itemText(0) and "0001" not in dlg.render_sep_cb.itemText(1), "frame example 1001")
+d3 = Q_.PipelineSetupDialog(w, host="Max")
+check(d3.chk_snap_camera.text() == "Camera / view" and d3._snap_keys["view"] == "snap_inc_camera", "3D apps keep their own parts")
+check(dlg.thumb_sub_cb.currentText() == "2_review", "Output ▸ Save into keeps its value (2_review)")
+dlg.dept_list.setCurrentRow(0)
+check(dlg.chk_has_tasks.isChecked() and not dlg.chk_has_tasks.isEnabled() and dlg._dept_stack.currentIndex() == 1, "3D: has tasks, fixed")
+dlg.dept_list.setCurrentRow(1)
+check(not dlg.chk_has_tasks.isChecked() and items(dlg.dsub_list)[:2] == ["0_assets", "1_projects"], "Comp: no tasks, its subfolders")
+check(dlg._master_of(dlg.dsub_list, default=False) == "1_projects", "Comp's master folder ticked (1_projects, not 0_assets)")
+check(dlg._dinner_title.text().strip() == "Inside  1_projects".strip(), "Comp: lower half = inside its master")
+dlg.ed_new_dinner.setText("refs"); dlg._add_item(dlg.dinner_list, dlg.ed_new_dinner)
+# a new department with tasks
+dlg.ed_new_dept.setText("FX2"); dlg._add_item(dlg.dept_list, dlg.ed_new_dept)
+dlg.dept_list.setCurrentRow(3); dlg.chk_has_tasks.setChecked(True)
+check([dlg.tdept_cb.itemText(i) for i in range(dlg.tdept_cb.count())] == ["3D", "FX2"], "Tasks ▸ Department lists 3D and FX2")
+dlg.tdept_cb.setCurrentText("FX2")
+check(items(dlg.task_list) == [] and items(dlg.sub_list) == ["1_projects", "2_review", "3_publish"], "Tasks page follows the department")
+dlg.ed_new_sub.setText("work"); dlg._add_item(dlg.sub_list, dlg.ed_new_sub)
+dlg.sub_list.item(3).setCheckState(QtCore.Qt.Checked)
+check(dlg._master_of(dlg.sub_list, default=False) == "work" and dlg.sub_list.item(0).checkState() == QtCore.Qt.Unchecked,
+      "tick another master folder (only one)")
+dlg.sub_list.item(3).setCheckState(QtCore.Qt.Unchecked)
+check(dlg._master_of(dlg.sub_list, default=False) == "work", "the master can't be unticked (always one)")
+for tname in ("1_sim", "2_render"): dlg.task_list.addItem(tname)
+dlg.task_list.setCurrentRow(0); dlg.psub_list.clear(); dlg.psub_list.addItem("cache")
+dlg.tdept_cb.setCurrentText("3D")
+check(items(dlg.task_list) == ["1_matchmove", "7_fx"], "back to 3D's tasks")
+dlg.tdept_cb.setCurrentText("FX2")
+check(items(dlg.task_list) == ["1_sim", "2_render"], "FX2's tasks kept while switching")
+# delete 3D → stays
+dlg.dept_list.setCurrentRow(0)
+QtWidgets.QMessageBox.question = lambda *a, **k: QtWidgets.QMessageBox.Ok
+QtWidgets.QMessageBox.information = lambda *a, **k: 0
+dlg._del_item(dlg.dept_list, "department"); app.processEvents()
+check("3D" in items(dlg.dept_list), "3D can't be removed")
+dlg.dept_list.setCurrentRow(items(dlg.dept_list).index("Comp"))
+dlg.ed_shot_show.setText(""); dlg.ed_plates.setText("_input")
+dlg._save_and_accept()
+fx = P.department("FX2")
+check(fx and fx["has_tasks"] and fx["tasks"] == [("1_sim", ["cache"]), ("2_render", ["textures"])]
+      and fx["folders"] == ["1_projects", "2_review", "3_publish", "work"] and fx["master"] == "work",
+      "FX2 saved with its tasks, folders and master")
+c = json.load(open(P.CONFIG_PATH))
+check(c["tasks"] == "1_matchmove,7_fx" and c["sub_projects"] == "1_projects", "3D still in the classic keys (Max reads them)")
+check(T.nuke_depts() == {"Comp": ["0_assets", "1_projects", "2_prerenders", "3_review", "4_publish"],
+                         "DMP": ["1_projects", "2_review", "3_publish"]}, "departments without tasks")
+check(P.department("Comp")["inner"] == ["refs"], "Comp's inner folders saved")
+import shutil as _sh; _sh.rmtree(J("VFX-MOR/010/MOR_010_0030/Comp"), ignore_errors=True)
+w.shot_cb.setCurrentText("MOR_010_0030"); app.processEvents(); w._create_dept("Comp")
+check(os.path.isdir(J("VFX-MOR/010/MOR_010_0030/Comp/1_projects/refs")) and os.path.isdir(J("VFX-MOR/010/MOR_010_0030/Comp/4_publish")),
+      "+ Comp → its subfolders + refs inside the master")
+w._populate_shots()
+check("notashot" in [w.shot_cb.itemText(i) for i in range(w.shot_cb.count())], "empty Shot Show = every folder (universal)")
+# FX2 in the toolbar: + creates a task, DEPT/TASK work like 3D
+w.shot_cb.setCurrentText("MOR_010_0010"); app.processEvents()
+w._create_task("1_sim", "FX2"); app.processEvents()
+check(os.path.isdir(J("VFX-MOR/010/MOR_010_0010/FX2/1_sim/work/cache")) and os.path.isdir(J("VFX-MOR/010/MOR_010_0010/FX2/1_sim/3_publish")),
+      "+ FX2 task → its subfolders go inside the master (work/cache) + the other folders")
+check((w.dept_cb.currentText(), w.task_cb.currentText()) == ("FX2", "1_sim") and w.task_cb.isEnabled(), "FX2 › 1_sim in the dropdowns")
+check(os.path.basename(w._next_path()) == "MOR_010_0010_sim_v001.nk" and os.path.dirname(w._next_path()).endswith("work"),
+      "scripts go to the master folder, named <shot>_sim_v###")
+w.dept_cb.setCurrentText("Comp"); app.processEvents()
+dlg = setup(); dlg.ed_shot_show.setText("{project}_*"); dlg.ed_plates.setText("plates/main")
+host = dlg._host_page; host.size.setCurrentIndex(host.size.findData("normal")); host.colors.setCurrentIndex(host.colors.findData("max"))
+host.write_start.setCurrentIndex(host.write_start.findData("render")); host.read_start.setCurrentIndex(host.read_start.findData("plates"))
+check(host.groups.rowCount() == 2 and host.groups.item(0, 0).text() == "REFERENCES"
+      and host.groups.item(1, 2).checkState() == QtCore.Qt.Checked and host.groups.item(0, 2).checkState() == QtCore.Qt.Unchecked,
+      "Nuke page ▸ IMPORT groups preset (LOOK collapsed)")
+host._add_group("Mattes", "matte", True); host.fold_chks["Plates"].setChecked(True)
+dlg._save_and_accept()
+check(P.plates_rel() == "plates/main" and w._dirs()["plates"].replace("\\", "/").endswith("MOR_010_0010/plates/main"), "plates folder from Departments")
+check(T.import_groups() == [("REFERENCES", ["editref", "refs", "refe", "art"]), ("LOOK", ["look_files", "look"]), ("MATTES", ["matte"])],
+      "Nuke page ▸ IMPORT groups table saved (new MATTES group)")
+check(T.collapsed_sections() == {"look", "mattes", "plates"}, "collapsed groups and sections saved")
+P.save_cfg({"nuke_import_collapsed": ""})
+check(T.size_mode() == "normal" and T.theme_mode() == "max" and host.size_changed and host.theme_changed
+      and T.ncfg("nuke_write_start") == "render" and T.ncfg("nuke_read_start") == "plates", "Nuke page: size, colors, Read / Write start")
+check(P.department("FX2")["tasks"][0][0] == "1_sim", "reopening and saving keeps FX2")
+dlg = setup(); host = dlg._host_page; host.size.setCurrentIndex(host.size.findData("small")); host.colors.setCurrentIndex(0)
+host.write_start.setCurrentIndex(0); host.read_start.setCurrentIndex(0); dlg.ed_plates.setText("_input"); dlg._save_and_accept()
+w._populate_shots(); T.restyle()
+check("notashot" not in [w.shot_cb.itemText(i) for i in range(w.shot_cb.count())] and T.size_mode() == "small", "back to the presets")
+c = json.load(open(P.CONFIG_PATH)); c.pop("departments"); c["nuke_depts"] = json.dumps({"Comp": ["1_projects"]})
+json.dump(c, open(P.CONFIG_PATH, "w")); P._CFG_CACHE["data"] = None
+check([d["name"] for d in P.departments()] == ["3D", "Comp"] and T.nuke_depts() == {"Comp": ["1_projects"]}, "reads the 0.4 'nuke_depts' key too (3D added)")
+P.save_cfg({"departments": json.dumps([{"name": "3D", "has_tasks": True},
+            {"name": "Comp", "has_tasks": False, "folders": ["0_assets", "1_projects", "2_prerenders", "3_review", "4_publish"]},
+            {"name": "DMP", "has_tasks": False, "folders": ["1_projects", "2_review", "3_publish"]}])})
+dlg = T.setup_dialog(None); dlg.show()
+for i, name in ((0, "project"), (1, "departments"), (2, "tasks"), (3, "output"), (4, "nuke")):
+    dlg.nav.setCurrentRow(i); app.processEvents(); dlg.grab().save(os.path.join(OUT, f"nuke_setup_{name}.png"))
+dlg.nav.setCurrentRow(1); dlg.dept_list.setCurrentRow(1); app.processEvents(); dlg.grab().save(os.path.join(OUT, "nuke_setup_departments_comp.png"))
+dlg.close()
+
+# OPEN ▾ › Recent scripts: any project / shot, newest first, jumps the dropdowns
+P.save_state({"nuke_recent": []})
+a_ = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_v002.nk")
+b_ = J("VFX-MOR/010/MOR_010_0010/3D/8_lighting/1_projects/MOR_010_0010_lighting_v002.nk")
+ROOT.mod = False
+w._load(a_); w._load(b_)
+for cb in list(CBS["save"]): cb()                    # Nuke's own Save also counts
+w.shot_cb.setCurrentText("MOR_010_0030"); app.processEvents()
+rec = open_sections()["RECENT SCRIPTS"]
+check([a.toolTip() for a in rec] == [b_.replace("\\", "/"), a_.replace("\\", "/")] and "MOR  ›  MOR_010_0010" in rec[0].text(),
+      "Recent scripts from other shots, newest first, with project › shot")
+rec[1].trigger()
+check(ROOT.path == a_ and (w.shot_cb.currentText(), w.dept_cb.currentText()) == ("MOR_010_0010", "Comp"),
+      "picking one opens it and the dropdowns jump to its shot")
+check(open_sections()["RECENT SCRIPTS"][0].toolTip() == a_.replace("\\", "/"), "reopened script moves to the top")
+os.remove(b_); check(len(open_sections()["RECENT SCRIPTS"]) == 1, "missing files are left out")
+for pth in (J("VFX-SHR/100/SHR_100_0020/Comp/1_projects/SHR_100_0020_comp_v007.nk"),
+            J("VFX-MOR/020/MOR_020_0030/Comp/1_projects/MOR_020_0030_comp_v002.nk")):
+    open(pth, "w").close(); T.add_recent(pth)
+
 # ── screenshots ───────────────────────────────────────────────────────────────
 ROOT.path = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_v003.nk")
 w.get_from_file(); app.processEvents()
@@ -256,7 +517,6 @@ w.grab().save(os.path.join(OUT, "nuke_bar_3d.png")); w.dept_cb.setCurrentText("C
 w.set_theme(False); app.processEvents(); w.grab().save(os.path.join(OUT, "nuke_bar_maxlook.png")); w.set_theme(True); app.processEvents()
 for name, menu, fill in (("import", w._import_menu, w._fill_import_menu), ("open", w._open_menu, w._fill_open_menu)):
     fill(); menu.adjustSize(); menu.show(); app.processEvents(); menu.grab().save(os.path.join(OUT, f"nuke_menu_{name}.png")); menu.hide()
-dlg = T.CompSetupDialog(); dlg.show(); app.processEvents(); dlg.grab().save(os.path.join(OUT, "nuke_comp_setup.png"))
 
 # toolbar on a main window
 win = QtWidgets.QMainWindow(); win.resize(2576, 500)

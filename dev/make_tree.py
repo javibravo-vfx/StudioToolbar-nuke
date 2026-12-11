@@ -1,5 +1,5 @@
 """Fake pipeline tree for the tests:
-<root>/VFX-MOR/010/MOR_010_0010/{3D,Comp,_input/plates}/…"""
+<root>/VFX-MOR/010/MOR_010_0010/{3D,Comp,_input/<take>}/…"""
 import os, sys, time
 
 def touch(p, t=None):
@@ -24,10 +24,13 @@ def make(root):
                            "MOR_010_0010_comp_keying_v004.nk"]):
         touch(os.path.join(shot, "Comp", "1_projects", f), now + i)
     for f in range(1001, 1011):
-        touch(os.path.join(shot, "_input", "plates", f"MOR_010_0010_aPlate_v01.{f}.exr"))
-        touch(os.path.join(shot, "_input", "plates", "cleanplate", f"MOR_010_0010_clean_v01.{f}.exr"))
+        touch(os.path.join(shot, "_input", "aPlate", f"MOR_010_0010_aPlate_v01.{f}.exr"))
+        touch(os.path.join(shot, "_input", "cleanplate", f"MOR_010_0010_clean_v01.{f}.exr"))
         touch(os.path.join(shot, "3D", "8_lighting", "3_publish", "MOR_010_0010_lighting_v003",
                            f"MOR_010_0010_lighting_v003_{f}.exr"))
+    touch(os.path.join(shot, "_input", "editref", "MOR_010_0010_editref_v01.mov"))
+    touch(os.path.join(shot, "_input", "Look_Files", "MOR_show_look.cube"))
+    touch(os.path.join(shot, "_input", "Look_Files", "MOR_010_0010_grade.cdl"))
     touch(os.path.join(shot, "3D", "1_matchmove", "3_publish", "MOR_010_0010_camera_v001.abc"))
     touch(os.path.join(shot, "3D", "1_matchmove", "3_publish", "MOR_010_0010_camera_v001.nk"))
     os.makedirs(os.path.join(root, "VFX-MOR", "010", "MOR_010_0020", "DMP"), exist_ok=True)

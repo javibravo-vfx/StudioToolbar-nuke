@@ -1,5 +1,85 @@
 # Changelog
 
+## 0.6.7
+- IMPORT ▾: collapsed sections look like the other titles (same grey, weight and size), with just the ▸.
+
+## 0.6.6
+- IMPORT ▾ collapsed sections: a collapsed group or section is one line (`LOOK   (2) ▸`) that opens on hover.
+  LOOK comes collapsed. Pipeline Setup ▸ Nuke ▸ IMPORT groups has a **Collapsed** column, and
+  **Also collapsed** ticks for Plates, Prerenders, 3D renders and Cameras / geo.
+
+## 0.6.5
+- IMPORT ▾ groups: plates whose folder or name contains some words (any case) go under their own
+  title right below Plates. Preset: **REFERENCES** (editref, refs, refe, art) and **LOOK**
+  (look_files, look). Edit, add or turn them off in Pipeline Setup ▸ Nuke ▸ IMPORT groups.
+- Groups also list LUT / CDL files (.cube, .3dl, .cdl, .cc…): a .cdl / .cc loads as OCIOCDLTransform,
+  the rest as OCIOFileTransform.
+
+## 0.6.4
+- Output ▸ Save into: matched by the folder's name without its number in every department
+  (`2_review` in 3D = `3_review` in Comp, or any other number).
+- Output ▸ snapshot name parts: Nuke has its own (`nuke_snap_*`: Script filename + Node on by default);
+  the 3D apps keep theirs (`snap_inc_*`), so changing one doesn't change the other.
+- Frame examples with 1001 (`shot_v001_1001.exr`).
+
+## 0.6.3
+- Plates folder defaults to `_input` (one subfolder per take); IMPORT lists the takes inside it.
+- Pipeline Setup ▸ Nuke: **Read opens in** / **Write opens in** — Shot (default) · current
+  department / task · master folder · review · publish · plates. Write also has **Render path**
+  (SET WRITES rules, the 0.5 behaviour). Replaces the two ticks of 0.5–0.6.
+- Departments without tasks: the right panel is split like Tasks — subfolders with the master
+  ticked (top) and the folders created **inside the master** (bottom, saved as `inner`).
+
+## 0.6.2
+- Pipeline Setup ▸ **Tasks** now holds everything about a department's tasks (Task folders page merged):
+  Department selector · Tasks (+ resulting structure) · **Folders inside each task** (top half) ·
+  **Inside <task> › <master>** (bottom half).
+- **Master folder**: tick the scenes / scripts folder, whatever its name, in a department's
+  subfolders (Departments) and in the folders inside each task (Tasks). Scripts go there and a
+  task's subfolders are created inside it. Saved as `master`; for 3D it's `sub_projects`
+  (review / publish found by name), so Max reads it as before.
+
+## 0.6.1
+- Pipeline Setup, VFX Explorer's model with the Setup's look:
+  - **Departments** lists 3D too; each department has a **Has tasks** tick. Without tasks you edit
+    its subfolders there; with tasks, its tasks and folders are on the next two pages.
+  - **Tasks** and **Task folders** (was Folders) have a **Department** selector, so any department
+    with tasks (not only 3D) gets its own tasks and task folders.
+  - 3D keeps its tasks / folders in the classic keys, so Max and the other toolbars read them as before;
+    3D can't be removed or renamed. Other departments are saved in `departments` (list format;
+    the 0.5–0.6.0 formats are still read).
+- Toolbar: DEPT follows the Setup's order; + creates tasks for any department with tasks;
+  TASK / OPEN / SAVE / SET WRITES / snapshots work in them like in 3D.
+- Fixed: Output ▸ Save into could jump to the first folder when the Setup opened.
+- Fixed: a task's scenes subfolders didn't load when it was already the selected one.
+
+## 0.6.0
+- **One Pipeline Setup** (⚙ opens it directly; Nuke Setup is gone):
+  Project (root, prefix, **folder filters**) · Departments (Comp, DMP… + **plates folder**) ·
+  Tasks · Folders · Output · **Nuke** (new Reads / Writes, format for Writes, toolbar size, colors).
+- Folder filters moved to the shared core (`stm_pipeline` 0.3.0): `seq_show` `[0-9]*`,
+  `seq_exclude` (the old "Not sequences", now Sequence Hide), `shot_show` `{project}_*`,
+  `shot_hide`. The defaults behave like before; empty Show = every folder.
+- `stm_qt`: Departments and filters always on; optional `host_page` for an app's own page.
+  Ready to copy to the Maya / Houdini toolbars.
+- Plates folder saved as `plates_folder` (the 0.4–0.5 `nuke_plates` is still read).
+
+## 0.5.1
+- OPEN ▾ › **Recent scripts**: the last 10 scripts opened or saved in Nuke (any project / shot,
+  also through File ▸ Open / Save), newest first with project › shot; picking one opens it and the
+  dropdowns jump there. Below them, the versions of the current folder as before.
+
+## 0.5.0
+- Snapshot button (camera, next to the folder): renders the node in the active Viewer at the
+  current frame, with the Viewer's display transform, to a JPG in Pipeline Setup ▸ Output's
+  folder (its review role in Comp / DMP) with Max's name parts and `_v###`. Right-click: open the folder.
+- New Writes already point to the shot (SET WRITES rules; untitled script → `<shot>_comp_v001`).
+- R / Image ▸ Read opens the file browser in the current dept / task folder.
+- File browser favorites: STM Shot · STM Plates · STM Here, updated with the dropdowns.
+- Pipeline Setup: new **Departments** page between Project and Tasks (Comp, DMP… and their
+  subfolders), saved as `departments` in the shared config. Opt-in in `stm_qt`, so the other
+  toolbars' Setup is unchanged. Nuke Setup keeps filters, plates, new Reads / Writes and size.
+
 ## 0.4.3
 - Layout as in 0.4.0, placed over the Viewer panel: PIPELINE starts where Nuke's left toolbar
   icons end (the Viewer's left edge) and status + ⚙ end where the Viewer ends. Measured when Nuke

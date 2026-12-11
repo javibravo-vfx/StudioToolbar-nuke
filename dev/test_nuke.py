@@ -502,6 +502,33 @@ for pth in (J("VFX-SHR/100/SHR_100_0020/Comp/1_projects/SHR_100_0020_comp_v007.n
             J("VFX-MOR/020/MOR_020_0030/Comp/1_projects/MOR_020_0030_comp_v002.nk")):
     open(pth, "w").close(); T.add_recent(pth)
 
+# FREEZE GUARDS
+# IMPORT reads only the newest MAX_VERSIONS version folders of each task
+lit = J("VFX-MOR/010/MOR_010_0010/3D/8_lighting/3_publish")
+for vv in range(4, 10):
+    for f in (1001, 1002): open(os.path.join(os.makedirs(f"{lit}/MOR_010_0010_lighting_v{vv:03d}", exist_ok=True) or lit,
+                                          f"MOR_010_0010_lighting_v{vv:03d}", f"MOR_010_0010_lighting_v{vv:03d}_{f}.exr"), "w").close()
+w.shot_cb.setCurrentText("MOR_010_0010"); w.dept_cb.setCurrentText("Comp"); app.processEvents()
+sec = import_sections()
+vers = sorted(x.split("lighting_v")[1][:3] for x in sec.get("3D RENDERS", []) if "lighting_v" in x)
+check(vers == ["006", "007", "008", "009"], f"IMPORT reads only the newest {T.MAX_VERSIONS} versions per task ({vers})")
+# the 1 s timer doesn't touch the disk for the dept kind
+calls = []; _dk = T.dept_kind; T.dept_kind = lambda *a: (calls.append(a), _dk(*a))[1]
+for _ in range(5): w._update_attention()
+T.dept_kind = _dk
+check(len(calls) <= 1, f"timer: dept kind cached ({len(calls)} disk checks in 5 ticks)")
+# a dead root doesn't freeze: empty dropdowns + background retry
+_reach = P.reachable; P.reachable = lambda path, timeout=3.0: False
+w._populate_projects()
+check(w.project_cb.count() == 0 and w._status_log[0][1] == "Root not reachable" and w._root_timer.isActive(),
+      "root not reachable → no freeze, status + retry every 20 s")
+P.reachable = _reach; w._root_back(w._base)
+check(w.project_cb.count() > 0 and not w._root_timer.isActive() and w._status_log[0][1] == "Root back online", "root back → dropdowns filled")
+import time as _t0
+t0 = _t0.time(); ok_r = P.reachable(root, 3.0); dt = _t0.time() - t0
+check(ok_r and dt < 1, "reachable() answers fast for a live folder")
+w.get_from_file(quiet=True); app.processEvents()
+
 # UPDATES + ABOUT
 import stm_update as U, zipfile as _zf, io as _io, time as _time
 rel = json.dumps({"tag_name": "v9.1.0", "html_url": "https://github.com/x/releases/tag/v9.1.0",
@@ -552,7 +579,7 @@ names = [d.nav.item(i).text() for i in range(d.nav.count())]
 txt = " ".join(l.text() for l in d.findChildren(QtWidgets.QLabel))
 check(names[-1] == "Updates" and "Javi Bravo" in txt and f"Version {T.VERSION}" in txt
       and d._host_page.updates.check.text() == "Check for updates", "Pipeline Setup ▸ Updates: about + update buttons")
-U.latest = lambda *a, **k: info; d._host_page.updates.check_now()
+U.latest = lambda *a, **k: info; d._host_page.updates.check_now(wait=True)
 check(d._host_page.updates.upd.text() == "Update to 9.1.0" and not d._host_page.updates.upd.isHidden(), "Updates page finds 9.1.0")
 U.latest = U_latest; T._UPDATE["info"] = None
 d._host_page.check_updates.setChecked(False); d._save_and_accept()

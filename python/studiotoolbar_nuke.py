@@ -41,7 +41,7 @@ import stm_pipeline as P
 import stm_qt as Q
 import stm_update as U
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder with menu.py
 ICON = os.path.join(PLUGIN_ROOT, "assets", "icon256.png")
 NK_EXTS = (".nk",)
@@ -171,20 +171,43 @@ def _existing(parent, name):
         if d.lower() == low: return d
     return name
 
-def _seq_entries(folder):
-    """Image sequences and movies in a folder: [(label, nuke_text)] — nuke_text is what Read's
-    file knob takes from the user ('…/plate.####.exr 1001-1100')."""
-    if not folder or not os.path.isdir(folder): return []
+MAX_VERSIONS = 4          # IMPORT ▾ reads only the newest version folders of each task
+
+_FRAME = re.compile(r"^(.*?)(\d+)(\.[A-Za-z0-9]+)$")
+
+def _scan(folder):
+    """One listing of a folder → (file names, sequences + movies [(label, nuke_text)]).
+    nuke_text is what Read's file knob takes ('…/plate.####.exr 1001-1100')."""
     try:
-        names = nuke.getFileNameList(_fwd(folder)) or []
-    except Exception:
-        names = []
+        with os.scandir(folder) as it:
+            names = [e.name for e in it if not e.name.startswith(".") and e.is_file()]
+    except OSError:
+        return [], []
+    seqs, singles = {}, []
+    for n in names:
+        low = n.lower()
+        if low.endswith(MOV_EXTS):
+            singles.append(n); continue
+        if not low.endswith(IMG_EXTS): continue
+        m = _FRAME.match(n)
+        if not m:
+            singles.append(n); continue
+        key = (m.group(1), len(m.group(2)), m.group(3))
+        seqs.setdefault(key, []).append(int(m.group(2)))
     out = []
-    for n in sorted(names, key=str.lower):
-        fname = n.split(" ")[0]
-        if fname.lower().endswith(IMG_EXTS + MOV_EXTS):
-            out.append((n, _fwd(os.path.join(folder, fname)) + n[len(fname):]))
-    return out
+    for (head, pad, ext), frames in seqs.items():
+        if len(frames) == 1:
+            singles.append(f"{head}{frames[0]:0{pad}d}{ext}"); continue
+        label = f"{head}{'#' * pad}{ext} {min(frames)}-{max(frames)}"
+        out.append((label, _fwd(os.path.join(folder, head + '#' * pad + ext)) + f" {min(frames)}-{max(frames)}"))
+    out += [(n, _fwd(os.path.join(folder, n))) for n in singles]
+    out.sort(key=lambda e: e[0].lower())
+    return names, out
+
+def _seq_entries(folder):
+    """Image sequences and movies in a folder: [(label, nuke_text)]."""
+    if not folder: return []
+    return _scan(folder)[1]
 
 def _lut_entries(folder):
     """LUT / CDL files in a folder: [(label, path)]."""
@@ -576,8 +599,40 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         cb.blockSignals(False)
 
     def _populate_projects(self):
+        if not P.reachable(self._base, 3.0):                # dead network drive: don't freeze Nuke
+            for cb in (self.project_cb, self.seq_cb, self.shot_cb, self.dept_cb, self.task_cb):
+                self._fill(cb, [])
+            self._set_status("Root not reachable", Q.C_WARN, f"{_fwd(self._base)} — retrying every 20 s")
+            self._wait_for_root()
+            return
         self._fill(self.project_cb, P.list_projects(self._base), self.state.get("project"))
         self._populate_sequences()
+
+    def _wait_for_root(self):
+        """Check the root in a helper thread every 20 s; fill the dropdowns when it answers."""
+        if getattr(self, "_root_timer", None) is None:
+            self._root_notifier = _Notifier()
+            self._root_notifier.found.connect(self._root_back)
+            self._root_timer = QtCore.QTimer(self); self._root_timer.setInterval(20000)
+            self._root_timer.timeout.connect(self._probe_root)
+        self._root_timer.start()
+
+    def _probe_root(self):
+        import threading
+        base, note = self._base, self._root_notifier
+        def work():
+            if P.reachable(base, 15.0):
+                try: note.found.emit(base)
+                except RuntimeError: pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _root_back(self, base):
+        try:
+            self._root_timer.stop()
+            if base == self._base:
+                self._populate_projects(); self._set_status("Root back online", Q.C_OK, _fwd(base))
+        except RuntimeError:
+            pass
 
     def _populate_sequences(self):
         self._fill(self.seq_cb, P.list_sequences(self.project_cb.currentText(), self._base),
@@ -600,6 +655,7 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         return sorted(dirs, key=lambda d: (order.index(d.lower()) if d.lower() in order else len(order), d.lower()))
 
     def _populate_depts(self):
+        self.__dict__["_kind_cache"] = {}
         depts = self.list_depts()
         wanted = self.state.get("nuke_dept") or "Comp"
         if not any(d.lower() == wanted.lower() for d in depts):
@@ -613,8 +669,13 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         return os.path.join(sd, d) if sd and d else None
 
     def is_task_dept(self):
+        """Cached per folder: the 1 s timer asks this, and an unknown dept would hit the disk."""
         dd = self.dept_dir()
-        return bool(dd) and dept_kind(dd, self.dept_cb.currentText()) == "task"
+        if not dd: return False
+        cache = self.__dict__.setdefault("_kind_cache", {})
+        if dd not in cache:
+            cache[dd] = dept_kind(dd, self.dept_cb.currentText()) == "task"
+        return cache[dd]
 
     def _populate_tasks(self):
         """Tasks of the dept (3D › 8_lighting). Keeps the last task when the new shot has it."""
@@ -714,6 +775,8 @@ class StudioToolbarNuke(QtWidgets.QWidget):
             self.cleanup()
 
     def cleanup(self):
+        try: self._root_timer.stop()
+        except Exception: pass
         for fn, cb in ((nuke.removeOnScriptLoad, self._on_script_load),
                        (nuke.removeOnScriptSave, self._on_script_save)):
             try: fn(cb)
@@ -1016,26 +1079,18 @@ class StudioToolbarNuke(QtWidgets.QWidget):
         renders, cams = [], []
         for task in P.listdirs(three_d):
             pub = os.path.join(three_d, task, pub_name)
-            if not os.path.isdir(pub): continue
-            for sub in P.listdirs(pub):
-                renders += [(task, sub, e) for e in _seq_entries(os.path.join(pub, sub))]
-            for root, dirs, files in self._walk2(pub):
-                cams += [(task, os.path.join(root, f)) for f in files if f.lower().endswith(CAM_EXTS)]
+            top_files, _ = _scan(pub)
+            cams += [(task, os.path.join(pub, f)) for f in top_files if f.lower().endswith(CAM_EXTS)]
+            for sub in P.listdirs(pub)[-MAX_VERSIONS:]:            # newest versions only
+                files, entries = _scan(os.path.join(pub, sub))
+                renders += [(task, sub, e) for e in entries]
+                cams += [(task, os.path.join(pub, sub, f)) for f in files if f.lower().endswith(CAM_EXTS)]
         section("3D renders", [(P.task_clean(task), label, text, "read") for task, sub, (label, text) in renders])
         cams.sort(key=lambda x: os.path.getmtime(x[1]), reverse=True)
         section("Cameras / geo", [(P.task_clean(task), os.path.basename(path), path, "camera") for task, path in cams[:15]])
 
         m.addSeparator()
         m.addAction("Script range && format from selected Read").triggered.connect(self.match_root_to_read)
-
-    @staticmethod
-    def _walk2(top):
-        """os.walk limited to two levels (publish/ and publish/<version>/)."""
-        base = top.rstrip("\\/").count(os.sep)
-        for root, dirs, files in os.walk(top):
-            yield root, dirs, files
-            if root.count(os.sep) - base >= 1:
-                dirs[:] = []
 
     def _place(self, node):
         try:
@@ -1740,12 +1795,14 @@ def check_updates(force=False):
     def work():
         info = U.latest()
         if info is None: return
-        P.save_state({"nuke_update_checked": today, "nuke_update_seen": info})
-        try: _NOTIFIER["obj"].found.emit(info)
+        info = dict(info, checked=today)
+        try: _NOTIFIER["obj"].found.emit(info)              # saved on the main thread
         except RuntimeError: pass
     threading.Thread(target=work, daemon=True).start()
 
 def _on_update_found(info):
+    if info and info.get("checked"):
+        P.save_state({"nuke_update_checked": info["checked"], "nuke_update_seen": info})
     if not info or not U.newer(info.get("version"), VERSION):
         _UPDATE["info"] = None; return
     _UPDATE["info"] = info
@@ -1835,17 +1892,32 @@ class UpdatesRow(QtWidgets.QWidget):
             self.result.setText(f"You have the latest version ({VERSION}).")
             self.upd.setVisible(False)
 
-    def check_now(self):
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
-        try:
+    def check_now(self, wait=False):
+        """Asks GitHub in a helper thread, so Nuke never waits on the network.
+        wait=True blocks until the answer (tests)."""
+        import threading
+        self.check.setEnabled(False); self.result.setText("Checking…")
+        if not hasattr(self, "_note"):
+            self._note = _Notifier(); self._note.found.connect(self._got)
+        note = self._note
+        def work():
             info = U.latest()
-        finally:
-            QtWidgets.QApplication.restoreOverrideCursor()
-        if info is None:
-            self.result.setText("Couldn't reach GitHub. Try again later."); return
-        P.save_state({"nuke_update_seen": info})
-        _on_update_found(info)
-        self._show(info)
+            try: note.found.emit(info or {})
+            except RuntimeError: pass
+        t = threading.Thread(target=work, daemon=True); t.start()
+        if wait:
+            t.join(10); QtWidgets.QApplication.processEvents()
+
+    def _got(self, info):
+        try:
+            self.check.setEnabled(True)
+            if not info:
+                self.result.setText("Couldn't reach GitHub. Try again later."); return
+            P.save_state({"nuke_update_seen": info})
+            _on_update_found(info)
+            self._show(info)
+        except RuntimeError:
+            pass
 
     def _update(self):
         if update_now(self.window(), self._info):
@@ -1866,7 +1938,8 @@ class AboutDialog(QtWidgets.QDialog):
         close = QtWidgets.QPushButton("Close"); close.clicked.connect(self.accept)
         h = QtWidgets.QHBoxLayout(); h.addStretch(); h.addWidget(close); L.addLayout(h)
         # names the tests and older code use
-        self.result, self.upd, self._check = self.row.result, self.row.upd, self.row.check_now
+        self.result, self.upd = self.row.result, self.row.upd
+        self._check = lambda: self.row.check_now(wait=True)
 
 
 def about(check=False):

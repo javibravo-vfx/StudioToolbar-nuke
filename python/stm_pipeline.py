@@ -16,7 +16,7 @@ Last selection: ~/.studio-toolbar/pipeline_state.ini (shared with Max: keys proj
 import os, re, json, sys, subprocess
 from datetime import datetime
 
-CORE_VERSION = "0.5.0"
+CORE_VERSION = "0.5.1"
 
 # ── Defaults (mirror USER CONFIG in StudioToolbar-max.py) ─────────────────────
 PIPELINE_DEFAULTS = {
@@ -180,10 +180,24 @@ def pipeline_base(hint_path=None):
     return os.path.normpath(root or "/")
 
 def listdirs(path):
+    """Subfolders, sorted. os.scandir knows what's a folder without asking the disk again
+    for every entry (on a network drive that's one round trip instead of hundreds)."""
     try:
-        return sorted(d for d in os.listdir(path) if os.path.isdir(os.path.join(path, d)))
+        with os.scandir(path) as it:
+            return sorted(e.name for e in it if e.is_dir())
     except Exception:
         return []
+
+def reachable(path, timeout=3.0):
+    """True when path answers within timeout. A dead network drive can block os calls for a
+    minute on Windows, so the check runs in a helper thread and we stop waiting after timeout."""
+    import threading
+    box = {}
+    def probe():
+        try: box["ok"] = os.path.isdir(path)
+        except Exception: box["ok"] = False
+    t = threading.Thread(target=probe, daemon=True); t.start(); t.join(timeout)
+    return bool(box.get("ok"))
 
 def project_dir(project, base=None):
     return os.path.join(base or pipeline_base(), f"{prefix()}{project}")

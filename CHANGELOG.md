@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.2 — no freezes
+- A dead network root (NAS off, `T:` disconnected) no longer freezes Nuke at startup: the dropdowns stay
+  empty, the status says *Root not reachable*, and a helper thread retries every 20 s.
+- IMPORT ▾ reads only the newest 4 version folders of each task, one listing per folder (renders and
+  cameras together) instead of every version twice — e.g. 59 listings instead of ~330 in a shot with
+  8 tasks × 20 versions.
+- The 1 s timer caches the department kind (an unknown department hit the disk every second).
+- *Check for updates* asks GitHub in a helper thread; the daily check saves its state on the main thread.
+- Folder listings use `os.scandir` (no extra disk call per entry on network drives).
+
 ## 0.7.1
 - Pipeline Setup ▸ **Updates** (below Nuke): logo, version, repo and author, plus *Check for updates when
   Nuke starts*, **Check for updates** and **Update to x.y.z**. Studio Toolbar ▸ About… / Check for Updates…

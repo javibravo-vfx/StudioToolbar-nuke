@@ -5,7 +5,7 @@ Pipeline toolbar for Nuke: project / sequence / shot / department navigation, ve
 save, plates / renders / cameras import and Write outputs, with the same config, look and Setup
 as [Studio Toolbar for MAX](https://github.com/javibravo-vfx/StudioToolbar-max), Maya, Houdini and Blender.
 
-Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.7.1 · Author: Javi Bravo (VFX)
+Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.7.2 · Author: Javi Bravo (VFX)
 
 
 ```

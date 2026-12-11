@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.8
+- Defaults = Wanka's setup, so a fresh install works like the studio's: task subfolders
+  (1_matchmove: textures, import, footage · 6_animation / 7_fx: cache · 8_lighting: textures, hdri,
+  import, refes, cache · the rest: textures), snapshots into `<review>/snapshots`, 3D snapshot names
+  without the scene filename.
+
 ## 0.6.7
 - IMPORT ▾: collapsed sections look like the other titles (same grey, weight and size), with just the ▸.
 

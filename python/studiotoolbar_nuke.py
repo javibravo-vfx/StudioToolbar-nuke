@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stm_pipeline as P
 import stm_qt as Q
 
-VERSION = "0.6.7"
+VERSION = "0.6.8"
 NK_EXTS = (".nk",)
 STATUS_WIDEST = "Writes set v003 · 12 nodes (selected)"
 

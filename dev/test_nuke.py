@@ -320,8 +320,10 @@ ROOT.path = J("VFX-MOR/010/MOR_010_0010/Comp/1_projects/MOR_010_0010_comp_v003.n
 w.get_from_file(); app.processEvents()
 grade = Node("Grade", "Grade1"); VIEWER.n.setInput(0, grade)
 w.snapshot()
-snap = J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v001.jpg")
-check(os.path.isfile(snap), "snapshot → Comp/3_review/<script>_<viewed node>_v001.jpg")
+snap = J("VFX-MOR/010/MOR_010_0010/Comp/3_review/snapshots/MOR_010_0010_comp_v003_Grade1_v001.jpg")
+check(os.path.isfile(snap), "snapshot → Comp/3_review/snapshots/<script>_<viewed node>_v001.jpg")
+check(P.cfg()["thumb_subdir"] == "snapshots" and P.task_projects_subs("8_lighting") == ["textures", "hdri", "import", "refes", "cache"]
+      and P.task_projects_subs("1_matchmove") == ["textures", "import", "footage"], "Wanka defaults (snapshots, task subfolders)")
 r = RENDERS[-1]
 check(r["src"] == "Grade1" and r["frame"] == 1001 and r["transformType"] == "display"
       and r["display"] == "ACES" and r["view"] == "sRGB" and r["file_type"] == "jpeg", "rendered with the Viewer's display transform")
@@ -332,12 +334,12 @@ w.dept_cb.setCurrentText("3D"); w.task_cb.setCurrentText("8_lighting"); app.proc
 w.snapshot()
 check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/3D/8_lighting/2_review/captures/MOR_010_0010_Grade1_v001.jpg")),
       "3D task → 2_review/captures, name parts from the Setup")
-P.save_cfg({"thumb_subdir": "", "nuke_snap_shot": False, "nuke_snap_script": True})
+P.save_cfg({"thumb_subdir": "snapshots", "nuke_snap_shot": False, "nuke_snap_script": True})
 P.save_cfg({"snap_inc_maxfile": False, "snap_inc_camera": False})          # the 3D apps' parts don't touch Nuke's
 w.dept_cb.setCurrentText("Comp"); app.processEvents(); w.snapshot()
-check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v003.jpg")), "Nuke's name parts are its own")
+check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/snapshots/MOR_010_0010_comp_v003_Grade1_v003.jpg")), "Nuke's name parts are its own")
 P.save_cfg({"thumb_subfolder": "7_review"}); w.snapshot()
-check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/MOR_010_0010_comp_v003_Grade1_v004.jpg")),
+check(os.path.isfile(J("VFX-MOR/010/MOR_010_0010/Comp/3_review/snapshots/MOR_010_0010_comp_v003_Grade1_v004.jpg")),
       "Save into matched without its number (7_review → 3_review)")
 P.save_cfg({"thumb_subfolder": "2_review", "snap_inc_maxfile": True, "snap_inc_camera": True})
 w.dept_cb.setCurrentText("3D"); w.task_cb.setCurrentText("8_lighting"); app.processEvents()

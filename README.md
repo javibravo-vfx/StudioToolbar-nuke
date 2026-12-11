@@ -1,12 +1,12 @@
 # Studio Toolbar for Nuke
 
-![Nuke](https://img.shields.io/badge/Nuke-14%2B-F5B81C) ![Version](https://img.shields.io/badge/version-0.6.7-informational) ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white) ![Qt](https://img.shields.io/badge/PySide-6%20%7C%202-41CD52?logo=qt&logoColor=white) [![3ds Max](https://img.shields.io/badge/also%20for-3ds%20Max-0696D7)](https://github.com/javibravo-vfx/StudioToolbar-max) [![Maya](https://img.shields.io/badge/also%20for-Maya-37A5CC)](https://github.com/javibravo-vfx/StudioToolbar-maya) [![Houdini](https://img.shields.io/badge/also%20for-Houdini-FF4713)](https://github.com/javibravo-vfx/StudioToolbar-houdini) [![Blender](https://img.shields.io/badge/also%20for-Blender-E87D0D?logo=blender&logoColor=white)](https://github.com/javibravo-vfx/StudioToolbar-blender)
+![Nuke](https://img.shields.io/badge/Nuke-14%2B-F5B81C) ![Version](https://img.shields.io/badge/version-0.6.8-informational) ![Python](https://img.shields.io/badge/Python-3-3776AB?logo=python&logoColor=white) ![Qt](https://img.shields.io/badge/PySide-6%20%7C%202-41CD52?logo=qt&logoColor=white) [![3ds Max](https://img.shields.io/badge/also%20for-3ds%20Max-0696D7)](https://github.com/javibravo-vfx/StudioToolbar-max) [![Maya](https://img.shields.io/badge/also%20for-Maya-37A5CC)](https://github.com/javibravo-vfx/StudioToolbar-maya) [![Houdini](https://img.shields.io/badge/also%20for-Houdini-FF4713)](https://github.com/javibravo-vfx/StudioToolbar-houdini) [![Blender](https://img.shields.io/badge/also%20for-Blender-E87D0D?logo=blender&logoColor=white)](https://github.com/javibravo-vfx/StudioToolbar-blender)
 
 Pipeline toolbar for Nuke: project / sequence / shot / department navigation, versioned open and
 save, plates / renders / cameras import and Write outputs, with the same config, look and Setup
 as [Studio Toolbar for MAX](https://github.com/javibravo-vfx/StudioToolbar-max), Maya, Houdini and Blender.
 
-Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.6.7 · Author: Javi Bravo (VFX)
+Nuke 14+ (PySide2 or PySide6, tested against PySide6 for Nuke 16/17) · version 0.6.8 · Author: Javi Bravo (VFX)
 
 ![Studio Toolbar for Nuke](docs/toolbar.png)
 

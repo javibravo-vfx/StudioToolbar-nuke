@@ -20,7 +20,7 @@ e.g.  T:\VFX-MOR\010\MOR_010_0010\Comp\1_projects\MOR_010_0010_comp_v003.nk
 
 | Control | What it does |
 |---|---|
-| **PROJECT / SEQ / SHOT / DEPT / TASK** | Dropdowns filled from disk. SEQ and SHOT use VFX Explorer-style filters (⚙ ▸ Project ▸ Folder filters; off by default; e.g. `[0-9]*` and `{project}_*` in Preset ▸ *Example*). DEPT lists every folder of the shot (Comp, DMP, 3D… — folders starting with `_` are left out). TASK turns on for departments with tasks (3D › 8_lighting). Changing shot keeps the dept and task when the new shot has them. |
+| **PROJECT / SEQ / SHOT / DEPT / TASK** | Dropdowns filled from disk. SEQ and SHOT use VFX Explorer-style filters (⚙ ▸ Project ▸ Folder filters; off by default; e.g. `[0-9]*` and `{project}_*` in *Load example*). DEPT lists every folder of the shot (Comp, DMP, 3D… — folders starting with `_` are left out). TASK turns on for departments with tasks (3D › 8_lighting). Changing shot keeps the dept and task when the new shot has them. |
 | **+** | Creates a department with its subfolders (Comp, DMP…), a task of any department with tasks (3D…), or the plates folder. |
 | **Snapshot** | Camera button: renders the node in the active Viewer (current frame, Viewer's display transform) to a JPG in the folder set in Pipeline Setup ▸ Output (matched by name without its number, so `2_review` = Comp's `3_review`), named with Nuke's own parts — script filename + node by default (`<script>_<node>_v###.jpg`). Right-click opens the folder. |
 | **Folder** | Opens the shot, plates, 3D, the dept or any of its subfolders in the file browser. |

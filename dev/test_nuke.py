@@ -122,8 +122,9 @@ assert P.project_of(SHOT) == "VFX-MOR" and P.parse_path(SHOT + "/3D/7_fx/1_proje
 assert T.parse_script(SHOT + "/Comp/1_projects/a.nk")["project"] == "VFX-MOR" and P.project_of("/elsewhere/VFX-MOR/010") == ""
 os.makedirs(os.path.join(root, "$RECYCLE.BIN")); assert "$RECYCLE.BIN" not in P.list_projects(); os.rmdir(os.path.join(root, "$RECYCLE.BIN"))
 assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 2}     # new install: marked, open defaults
-P.save_cfg(P.EXAMPLE_PRESETS["Example"])
-assert not os.path.exists(P.PRESETS_PATH) or "Example" not in json.load(open(P.PRESETS_PATH))
+E = P.EXAMPLE_SETUP
+assert [d["name"] for d in json.loads(E["departments"])] == ["3D", "DMP", "Comp"] and json.loads(E["task_projects_subs"])["8_lighting"][3] == "refs"
+P.save_cfg({k: E[k] for k in ("project_prefix", "seq_show", "seq_exclude", "shot_show")})   # this tree is laid out like the example
 # an existing install (state file, config without those keys) keeps the old defaults; saved values win
 _keep = open(P.CONFIG_PATH).read()
 json.dump({"tasks": "1_matchmove,7_fx", "shot_show": "SH*"}, open(P.CONFIG_PATH, "w")); open(P.STATE_PATH, "a").close()

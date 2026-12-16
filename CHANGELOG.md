@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.3
+- **Folder filters off by default**: no project prefix, and Sequence / Shot Show and Hide all
+  empty — every folder in the root is a project and every folder is listed, so a studio with another layout
+  always sees its files. The old defaults (`VFX-`, `[0-9]*`, `{project}_*`, `3D, SOURCE, FOOTAGE, AUDIO, RENDER`)
+  are now the grey examples in the empty fields and the built-in **Example** preset
+  (⚙ ▸ Pipeline Setup ▸ Preset ▸ Load, then Save & Apply).
+- **Existing setups don't change**: a toolbar already used on this computer gets the old defaults written
+  once into `pipeline_config.ini` for any value it never saved (`defaults_version: 2`); values already
+  saved are kept as they are. Only new installs start with the open defaults.
+- With no prefix, the project of a scene is the folder right under the root; `$RECYCLE.BIN`,
+  `System Volume Information` and `.` folders are never projects.
+- Pipeline core 0.6.0 (same `stm_pipeline.py` / `stm_qt.py` in every Studio Toolbar).
+
 ## 0.7.2 — no freezes
 - A dead network root (NAS off, `T:` disconnected) no longer freezes Nuke at startup: the dropdowns stay
   empty, the status says *Root not reachable*, and a helper thread retries every 20 s.

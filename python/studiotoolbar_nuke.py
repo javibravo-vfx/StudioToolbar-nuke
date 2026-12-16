@@ -41,7 +41,7 @@ import stm_pipeline as P
 import stm_qt as Q
 import stm_update as U
 
-VERSION = "0.7.2"
+VERSION = "0.7.3"
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder with menu.py
 ICON = os.path.join(PLUGIN_ROOT, "assets", "icon256.png")
 NK_EXTS = (".nk",)
@@ -154,7 +154,7 @@ def parse_script(path):
     """…/<prefix>XXX/seq/shot/<dept>/… → dict(project, seq, shot, dept) or None."""
     pfx = P.prefix()
     parts = [p for p in str(path or "").replace("\\", "/").split("/") if p]
-    idx = next((i for i, p in enumerate(parts) if p.startswith(pfx) and len(p) > len(pfx)), None)
+    idx = P.project_index(parts)
     if idx is None or len(parts) <= idx + 2: return None
     return {"project": parts[idx][len(pfx):], "seq": parts[idx + 1], "shot": parts[idx + 2],
             "dept": parts[idx + 3] if len(parts) > idx + 4 else "",

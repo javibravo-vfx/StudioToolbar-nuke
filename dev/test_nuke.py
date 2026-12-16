@@ -113,6 +113,25 @@ sys.modules["nuke"] = nuke
 from PySide6 import QtWidgets, QtCore
 app = QtWidgets.QApplication([])
 import studiotoolbar_nuke as T, stm_pipeline as P, stm_qt as Q_
+# defaults list every folder (any studio layout); this tree uses Wanka's, loaded from the example preset
+assert P.PIPELINE_DEFAULTS["seq_show"] == "" and P.PIPELINE_DEFAULTS["shot_show"] == "" and P.PIPELINE_DEFAULTS["shot_hide"] == ""
+assert P.PIPELINE_DEFAULTS["project_prefix"] == "" and P.PIPELINE_DEFAULTS["seq_exclude"] == ""
+# no prefix: every folder under the root is a project, found back from a path
+assert "VFX-MOR" in P.list_projects() and "FOOTAGE" in P.list_sequences("VFX-MOR") and "notashot" in P.list_shots("VFX-MOR", "010")
+assert P.project_of(SHOT) == "VFX-MOR" and P.parse_path(SHOT + "/3D/7_fx/1_projects/a.nk")["task"] == "7_fx"
+assert T.parse_script(SHOT + "/Comp/1_projects/a.nk")["project"] == "VFX-MOR" and P.project_of("/elsewhere/VFX-MOR/010") == ""
+os.makedirs(os.path.join(root, "$RECYCLE.BIN")); assert "$RECYCLE.BIN" not in P.list_projects(); os.rmdir(os.path.join(root, "$RECYCLE.BIN"))
+assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 2}     # new install: marked, open defaults
+P.save_cfg(P.EXAMPLE_PRESETS["Example"])
+assert not os.path.exists(P.PRESETS_PATH) or "Example" not in json.load(open(P.PRESETS_PATH))
+# an existing install (state file, config without those keys) keeps the old defaults; saved values win
+_keep = open(P.CONFIG_PATH).read()
+json.dump({"tasks": "1_matchmove,7_fx", "shot_show": "SH*"}, open(P.CONFIG_PATH, "w")); open(P.STATE_PATH, "a").close()
+P._MIGRATED["done"] = False; P._CFG_CACHE["data"] = None
+c = P.cfg(); saved = json.load(open(P.CONFIG_PATH))
+assert c["project_prefix"] == "VFX-" and c["seq_show"] == "[0-9]*" and c["shot_show"] == "SH*" and saved["defaults_version"] == 2, saved
+P._MIGRATED["done"] = False; P.cfg(); assert json.load(open(P.CONFIG_PATH)) == saved      # only once
+open(P.CONFIG_PATH, "w").write(_keep); P._CFG_CACHE["data"] = None
 from PySide6 import QtGui
 QtWidgets.QMessageBox.exec = lambda self: QtWidgets.QMessageBox.Discard   # answer dialogs in tests
 

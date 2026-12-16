@@ -10,5 +10,5 @@
 4. Restart Nuke. The toolbar appears above the Viewer, and in the **Studio Toolbar** menu.
 
 Nothing else to download: it only uses Nuke's own Python and PySide (Nuke 14+).
-The defaults are Wanka's setup; other studios set the root, prefix and folder filters in ⚙ ▸ Pipeline Setup.
+The folder filters are off by default, so any studio layout lists every folder; set the root, prefix and filters in ⚙ ▸ Pipeline Setup (Preset ▸ *Example* loads a ready-made example).
 Settings are saved per user in `~/.studio-toolbar/`, shared with the Max / Maya / Houdini / Blender toolbars.

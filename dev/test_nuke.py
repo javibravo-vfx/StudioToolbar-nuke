@@ -121,7 +121,7 @@ assert "VFX-MOR" in P.list_projects() and "FOOTAGE" in P.list_sequences("VFX-MOR
 assert P.project_of(SHOT) == "VFX-MOR" and P.parse_path(SHOT + "/3D/7_fx/1_projects/a.nk")["task"] == "7_fx"
 assert T.parse_script(SHOT + "/Comp/1_projects/a.nk")["project"] == "VFX-MOR" and P.project_of("/elsewhere/VFX-MOR/010") == ""
 os.makedirs(os.path.join(root, "$RECYCLE.BIN")); assert "$RECYCLE.BIN" not in P.list_projects(); os.rmdir(os.path.join(root, "$RECYCLE.BIN"))
-assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 2}     # new install: marked, open defaults
+assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 3}     # new install: marked, open defaults
 E = P.EXAMPLE_SETUP
 assert [d["name"] for d in json.loads(E["departments"])] == ["3D", "DMP", "Comp"] and json.loads(E["task_projects_subs"])["8_lighting"][3] == "refs"
 P.save_cfg({k: E[k] for k in ("project_prefix", "seq_show", "seq_exclude", "shot_show")})   # this tree is laid out like the example
@@ -130,7 +130,7 @@ _keep = open(P.CONFIG_PATH).read()
 json.dump({"tasks": "1_matchmove,7_fx", "shot_show": "SH*"}, open(P.CONFIG_PATH, "w")); open(P.STATE_PATH, "a").close()
 P._MIGRATED["done"] = False; P._CFG_CACHE["data"] = None
 c = P.cfg(); saved = json.load(open(P.CONFIG_PATH))
-assert c["project_prefix"] == "VFX-" and c["seq_show"] == "[0-9]*" and c["shot_show"] == "SH*" and saved["defaults_version"] == 2, saved
+assert c["project_prefix"] == "VFX-" and c["seq_show"] == "[0-9]*" and c["shot_show"] == "SH*" and saved["defaults_version"] == 3 and json.loads(c["task_projects_subs"])["8_lighting"][3] == "refes" and [d["name"] for d in P.departments(c)] == ["3D", "Comp", "DMP"], saved
 P._MIGRATED["done"] = False; P.cfg(); assert json.load(open(P.CONFIG_PATH)) == saved      # only once
 open(P.CONFIG_PATH, "w").write(_keep); P._CFG_CACHE["data"] = None
 from PySide6 import QtGui
@@ -164,7 +164,7 @@ check(os.path.basename(w._next_path()) == "MOR_010_0010_comp_keying_v005.nk", "v
 
 # GET from another shot
 w.shot_cb.setCurrentText("MOR_010_0020"); app.processEvents()
-check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["3D", "Comp", "DMP"], "0020 lists 3D, Comp, DMP (Setup order)")
+check([w.dept_cb.itemText(i) for i in range(w.dept_cb.count())] == ["3D", "DMP", "Comp"], "0020 lists 3D, DMP, Comp (Setup order)")
 w._update_attention()
 check(w.get_btn.property("attention") is True, "GET turns amber when the script is elsewhere")
 w.get_from_file(); w._update_attention()
@@ -342,7 +342,7 @@ grade = Node("Grade", "Grade1"); VIEWER.n.setInput(0, grade)
 w.snapshot()
 snap = J("VFX-MOR/010/MOR_010_0010/Comp/3_review/snapshots/MOR_010_0010_comp_v003_Grade1_v001.jpg")
 check(os.path.isfile(snap), "snapshot → Comp/3_review/snapshots/<script>_<viewed node>_v001.jpg")
-check(P.cfg()["thumb_subdir"] == "snapshots" and P.task_projects_subs("8_lighting") == ["textures", "hdri", "import", "refes", "cache"]
+check(P.cfg()["thumb_subdir"] == "snapshots" and P.task_projects_subs("8_lighting") == ["textures", "hdri", "import", "refs", "cache"]
       and P.task_projects_subs("1_matchmove") == ["textures", "import", "footage"], "Wanka defaults (snapshots, task subfolders)")
 r = RENDERS[-1]
 check(r["src"] == "Grade1" and r["frame"] == 1001 and r["transformType"] == "display"
@@ -404,7 +404,7 @@ check(items(dlg.nav) == ["Project", "Departments", "Tasks", "Output", "Nuke", "U
 check(dlg._master_of(dlg.sub_list, default=False) == "1_projects", "Tasks ▸ 3D's master folder ticked (1_projects)")
 check((dlg.ed_seq_show.text(), dlg.ed_shot_show.text(), dlg.ed_exclude.text()) == ("[0-9]*", "{project}_*", "3D,SOURCE,FOOTAGE,AUDIO,RENDER"),
       "Project ▸ Folder filters preset ([0-9]* · {project}_* · Hide = the old 'Not sequences')")
-check(items(dlg.dept_list) == ["3D", "Comp", "DMP"], "Departments lists 3D too")
+check(items(dlg.dept_list) == ["3D", "DMP", "Comp"], "Departments lists 3D too")
 check(dlg.chk_snap_camera.text() == "Node" and dlg.chk_snap_maxfile.text() == "Script filename"
       and dlg.chk_snap_maxfile.isChecked() and dlg.chk_snap_camera.isChecked() and not dlg.chk_snap_shot.isChecked()
       and dlg._snap_preview_lbl.text() == "scriptname_Grade1_v001.jpg", "Output ▸ snapshot parts in Nuke: Script filename + Node")
@@ -414,7 +414,7 @@ check(d3.chk_snap_camera.text() == "Camera / view" and d3._snap_keys["view"] == 
 check(dlg.thumb_sub_cb.currentText() == "2_review", "Output ▸ Save into keeps its value (2_review)")
 dlg.dept_list.setCurrentRow(0)
 check(dlg.chk_has_tasks.isChecked() and not dlg.chk_has_tasks.isEnabled() and dlg._dept_stack.currentIndex() == 1, "3D: has tasks, fixed")
-dlg.dept_list.setCurrentRow(1)
+dlg.dept_list.setCurrentRow(2)
 check(not dlg.chk_has_tasks.isChecked() and items(dlg.dsub_list)[:2] == ["0_assets", "1_projects"], "Comp: no tasks, its subfolders")
 check(dlg._master_of(dlg.dsub_list, default=False) == "1_projects", "Comp's master folder ticked (1_projects, not 0_assets)")
 check(dlg._dinner_title.text().strip() == "Inside  1_projects".strip(), "Comp: lower half = inside its master")
@@ -499,7 +499,7 @@ P.save_cfg({"departments": json.dumps([{"name": "3D", "has_tasks": True},
 dlg = T.setup_dialog(None); dlg.show()
 for i, name in ((0, "project"), (1, "departments"), (2, "tasks"), (3, "output"), (4, "nuke"), (5, "updates")):
     dlg.nav.setCurrentRow(i); app.processEvents(); dlg.grab().save(os.path.join(OUT, f"nuke_setup_{name}.png"))
-dlg.nav.setCurrentRow(1); dlg.dept_list.setCurrentRow(1); app.processEvents(); dlg.grab().save(os.path.join(OUT, "nuke_setup_departments_comp.png"))
+dlg.nav.setCurrentRow(1); dlg.dept_list.setCurrentRow(2); app.processEvents(); dlg.grab().save(os.path.join(OUT, "nuke_setup_departments_comp.png"))
 dlg.close()
 
 # OPEN ▾ › Recent scripts: any project / shot, newest first, jumps the dropdowns

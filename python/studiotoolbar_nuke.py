@@ -41,7 +41,7 @@ import stm_pipeline as P
 import stm_qt as Q
 import stm_update as U
 
-VERSION = "0.7.5"
+VERSION = "0.7.6"
 PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # the folder with menu.py
 ICON = os.path.join(PLUGIN_ROOT, "assets", "icon256.png")
 NK_EXTS = (".nk",)

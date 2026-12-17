@@ -121,16 +121,16 @@ assert "VFX-MOR" in P.list_projects() and "FOOTAGE" in P.list_sequences("VFX-MOR
 assert P.project_of(SHOT) == "VFX-MOR" and P.parse_path(SHOT + "/3D/7_fx/1_projects/a.nk")["task"] == "7_fx"
 assert T.parse_script(SHOT + "/Comp/1_projects/a.nk")["project"] == "VFX-MOR" and P.project_of("/elsewhere/VFX-MOR/010") == ""
 os.makedirs(os.path.join(root, "$RECYCLE.BIN")); assert "$RECYCLE.BIN" not in P.list_projects(); os.rmdir(os.path.join(root, "$RECYCLE.BIN"))
-assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 3}     # new install: marked, open defaults
+assert json.load(open(P.CONFIG_PATH)) == {"defaults_version": 4}     # new install: marked, open defaults
 E = P.EXAMPLE_SETUP
-assert [d["name"] for d in json.loads(E["departments"])] == ["3D", "DMP", "Comp"] and json.loads(E["task_projects_subs"])["8_lighting"][3] == "refs"
+assert [d["name"] for d in json.loads(E["departments"])] == ["3D", "DMP", "Comp"] and json.loads(E["task_projects_subs"])["8_lighting"][2:5] == ["lightrig", "import", "refs"]
 P.save_cfg({k: E[k] for k in ("project_prefix", "seq_show", "seq_exclude", "shot_show")})   # this tree is laid out like the example
 # an existing install (state file, config without those keys) keeps the old defaults; saved values win
 _keep = open(P.CONFIG_PATH).read()
 json.dump({"tasks": "1_matchmove,7_fx", "shot_show": "SH*"}, open(P.CONFIG_PATH, "w")); open(P.STATE_PATH, "a").close()
 P._MIGRATED["done"] = False; P._CFG_CACHE["data"] = None
 c = P.cfg(); saved = json.load(open(P.CONFIG_PATH))
-assert c["project_prefix"] == "VFX-" and c["seq_show"] == "[0-9]*" and c["shot_show"] == "SH*" and saved["defaults_version"] == 3 and json.loads(c["task_projects_subs"])["8_lighting"][3] == "refes" and [d["name"] for d in P.departments(c)] == ["3D", "Comp", "DMP"], saved
+assert c["project_prefix"] == "VFX-" and c["seq_show"] == "[0-9]*" and c["shot_show"] == "SH*" and saved["defaults_version"] == 4 and json.loads(c["task_projects_subs"])["8_lighting"][2:5] == ["lightrig", "import", "refes"] and [d["name"] for d in P.departments(c)] == ["3D", "Comp", "DMP"], saved
 P._MIGRATED["done"] = False; P.cfg(); assert json.load(open(P.CONFIG_PATH)) == saved      # only once
 open(P.CONFIG_PATH, "w").write(_keep); P._CFG_CACHE["data"] = None
 from PySide6 import QtGui
@@ -342,8 +342,8 @@ grade = Node("Grade", "Grade1"); VIEWER.n.setInput(0, grade)
 w.snapshot()
 snap = J("VFX-MOR/010/MOR_010_0010/Comp/3_review/snapshots/MOR_010_0010_comp_v003_Grade1_v001.jpg")
 check(os.path.isfile(snap), "snapshot → Comp/3_review/snapshots/<script>_<viewed node>_v001.jpg")
-check(P.cfg()["thumb_subdir"] == "snapshots" and P.task_projects_subs("8_lighting") == ["textures", "hdri", "import", "refs", "cache"]
-      and P.task_projects_subs("1_matchmove") == ["textures", "import", "footage"], "Wanka defaults (snapshots, task subfolders)")
+check(P.cfg()["thumb_subdir"] == "snapshots" and P.task_projects_subs("8_lighting") == ["textures", "hdri", "lightrig", "import", "refs", "cache"]
+      and P.task_projects_subs("1_matchmove") == ["footage", "scan", "undistort", "import"] and P.task_projects_subs("3_retopo") == [], "Wanka defaults (snapshots, task subfolders)")
 r = RENDERS[-1]
 check(r["src"] == "Grade1" and r["frame"] == 1001 and r["transformType"] == "display"
       and r["display"] == "ACES" and r["view"] == "sRGB" and r["file_type"] == "jpeg", "rendered with the Viewer's display transform")

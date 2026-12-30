@@ -28,6 +28,7 @@ Nothing else to install. Set your root, project prefix and folder layout in **�
 - **Import** — plates, references, look files (LUT / CDL), prerenders, 3D renders and matchmove cameras of the shot, as ready-to-use nodes.
 - **Set Writes** — every Write points to publish, prerenders or review, versioned with the script.
 - **Snapshots** — the Viewer's image with its color transform, saved and versioned in the shot's review folder.
+- **Tools** — loads the extra tools that [Studio Installer](https://github.com/javibravo-vfx/Studio-installer) puts in its `tools` folder, like Flare Lite Fast.
 - **One Pipeline Setup** — folder filters, departments, tasks and outputs for any studio layout, shared with the 3D toolbars.
 - **Feels like Nuke** — takes Nuke's interface colors and sits over the Viewer.
 - **Updates itself** — tells you when there's a new release and installs it in one click.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+- **Tools** — the toolbar loads every tool in its `tools` folder when Nuke starts (each one is a folder with an
+  `addon.json`). **Studio Installer 0.7** installs and updates them in its new *Tools for Nuke* section; the first
+  one is **Flare Lite Fast**. Updating the toolbar leaves that folder alone, and a tool that fails to load never stops Nuke
+
 ## 0.7.6
 - **Lighting tasks get a `lightrig` folder**: `8_lighting/1_projects/` is now created with `textures, hdri, lightrig,
   import, refs, cache` — Light Rig (3ds Max) keeps each shot's lighting setup there, so it stays with the shot.

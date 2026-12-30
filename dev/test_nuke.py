@@ -644,5 +644,21 @@ r2 = tb.setup_btn.mapTo(win, QtCore.QPoint(tb.setup_btn.width(), 0)).x()
 check(r2 == r, "doesn't follow panel changes on its own")
 split.setSizes([1972, 564]); app.processEvents(); tb.fit_to_viewer(); app.processEvents()
 win.grab().save(os.path.join(OUT, "nuke_window.png"))
+# init.py loads the folders of tools/ with an addon.json; a broken one doesn't stop the rest
+_it = tempfile.mkdtemp(); _paths = []
+for _n, _f in (("Good", "addon.json"), ("Broken", "addon.json"), ("NotATool", "readme.txt"), ("Zeta", "addon.json")):
+    os.makedirs(os.path.join(_it, "tools", _n)); open(os.path.join(_it, "tools", _n, _f), "w").write("{}")
+def _add(p):
+    if p.endswith("/Broken"): raise RuntimeError("broken")
+    _paths.append(os.path.basename(p))
+import nuke as _nuke
+_old_add = getattr(_nuke, "pluginAddPath", None); _nuke.pluginAddPath = _add
+_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "init.py"), encoding="utf-8").read()
+exec(compile(_src, "init.py", "exec"), {"__file__": os.path.join(_it, "init.py")})
+check(_paths == ["Good", "Zeta"], f"init.py loads the tools with an addon.json, skips the broken one ({_paths})")
+exec(compile(_src, "init.py", "exec"), {"__file__": os.path.join(tempfile.mkdtemp(), "init.py")})
+check(_paths == ["Good", "Zeta"], "no tools folder → nothing to load, no error")
+_nuke.pluginAddPath = _old_add
+
 w.cleanup()
 print(f"\n{ok} checks OK")

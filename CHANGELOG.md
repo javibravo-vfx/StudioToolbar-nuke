@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+- **Tools load wherever the toolbar's line is**: with it in `.nuke/menu.py` instead of `init.py`, the toolbar showed but
+  its tools (Flare Lite Fast) didn't. Both work now; `init.py` is still the recommended place
+
 ## 0.8.0
 - **Tools** — the toolbar loads every tool in its `tools` folder when Nuke starts (each one is a folder with an
   `addon.json`). **Studio Installer 0.7** installs and updates them in its new *Tools for Nuke* section; the first

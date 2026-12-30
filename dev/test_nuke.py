@@ -658,6 +658,17 @@ exec(compile(_src, "init.py", "exec"), {"__file__": os.path.join(_it, "init.py")
 check(_paths == ["Good", "Zeta"], f"init.py loads the tools with an addon.json, skips the broken one ({_paths})")
 exec(compile(_src, "init.py", "exec"), {"__file__": os.path.join(tempfile.mkdtemp(), "init.py")})
 check(_paths == ["Good", "Zeta"], "no tools folder → nothing to load, no error")
+# the toolbar's line in the user's menu.py: init.py never runs, menu.py loads what is missing (once)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
+import stm_tools as _st
+_old_pp = getattr(_nuke, "pluginPath", None); _nuke.pluginPath = lambda: []
+open(os.path.join(_it, "tools", "Zeta", "init.py"), "w").write("import os; os.environ['STM_ZETA'] = '1'")
+_paths.clear(); check(_st.load_missing(os.path.join(_it, "tools")) == ["Good", "Zeta"] == _paths and os.environ.get("STM_ZETA") == "1",
+                      "menu.py loads the tools init.py didn't, with their init.py")
+_nuke.pluginPath = lambda: [os.path.join(_it, "tools", n) for n in ("Good", "Zeta")]
+_paths.clear(); check(_st.load_missing(os.path.join(_it, "tools")) == [] == _paths, "tools already loaded aren't loaded twice")
+check(_st.load_missing(os.path.join(_it, "nothing")) == [], "menu.py without a tools folder → no error")
+_nuke.pluginPath = _old_pp
 _nuke.pluginAddPath = _old_add
 
 w.cleanup()

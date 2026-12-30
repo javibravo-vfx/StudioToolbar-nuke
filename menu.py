@@ -5,6 +5,10 @@ import nuke
 
 nuke.pluginAddPath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "python"))
 
+# Tools (tools/ folder) when init.py didn't run: the toolbar's line is in the user's menu.py
+import stm_tools
+stm_tools.load_missing(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
+
 if nuke.GUI:
     import nukescripts
     import studiotoolbar_nuke
